@@ -6,7 +6,7 @@
 
 import type { Env } from "../env";
 import type { ModelType, ModelEntry } from "../models";
-import { MODELS } from "../models";
+import { MODELS, OPENAI_COMPAT_CHAT_PROVIDERS } from "../models";
 import type { InputAttachment } from "../types";
 import type { ProviderStreamEvent } from "../parsers/types";
 import { parseDataUrl, base64ToBytes } from "../utils";
@@ -177,14 +177,15 @@ export async function handleChatStream(request: Request, env: Env, ctx: Executio
   // Anthropic + Workers AI + xAI + OpenAI + Google + Moonshot. Workers AI
   // catalog entries omit `provider` (default "workers-ai"); Unified Billing
   // providers set it explicitly. Keep this allowlist in lockstep with the
-  // stream dispatch switch in runChatStream (v0.171.0: moonshotai).
+  // stream dispatch switch in runChatStream (v0.171.0: moonshotai; 2026-12 refresh:
+  // every OPENAI_COMPAT_CHAT_PROVIDERS member).
   const isWorkersAI = !model.provider;
   if (
     model.provider !== "anthropic" &&
     model.provider !== "xai" &&
     model.provider !== "openai" &&
     model.provider !== "google" &&
-    model.provider !== "moonshotai" &&
+    !(model.provider && OPENAI_COMPAT_CHAT_PROVIDERS.has(model.provider)) &&
     !isWorkersAI
   ) {
     return json({ error: `Streaming for provider '${model.provider}' is not yet implemented.` }, { status: 501 });
@@ -456,7 +457,8 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
       result = r.raw;
       logId = r.logId;
     } else {
-      // Workers AI hosted chat (and moonshotai Chat Completions via env.AI.run).
+      // Workers AI hosted chat, and OPENAI_COMPAT_CHAT_PROVIDERS Chat
+      // Completions via env.AI.run.
       result = await aiRun(aiCtx, model.id, { messages });
       logId = aiLogId(aiCtx);
     }
@@ -1441,9 +1443,10 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
         streamGenerator = callAnthropicStream(aiCtx, model, effectiveSystemPrompt || undefined, messages, upstreamAbort.signal);
       } else if (model.provider === "xai") {
         streamGenerator = callXaiStream(aiCtx, model, messages, upstreamAbort.signal);
-      } else if (model.provider === "openai" || model.provider === "moonshotai") {
-        // OpenAI + Moonshot K3 (v0.171.0): both are Chat Completions over
-        // env.AI.run with OpenAI-compatible SSE.
+      } else if (model.provider === "openai" || (model.provider && OPENAI_COMPAT_CHAT_PROVIDERS.has(model.provider))) {
+        // OpenAI + the Chat Completions Unified Billing providers (Moonshot
+        // v0.171.0; Alibaba, DeepSeek, MiniMax 2026-12 refresh): env.AI.run with
+        // OpenAI-compatible SSE.
         streamGenerator = callOpenAIStream(aiCtx, model, messages, upstreamAbort.signal);
       } else if (model.provider === "google") {
         streamGenerator = callGeminiStream(aiCtx, model, effectiveSystemPrompt || undefined, messages, upstreamAbort.signal);

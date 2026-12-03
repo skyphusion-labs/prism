@@ -33,7 +33,9 @@ import {
 } from "../conversation-context";
 
 /** Default cheap Workers AI chat model for compact when the client omits model. */
-export const DEFAULT_COMPACT_MODEL = "@cf/meta/llama-3.2-3b-instruct";
+// 2026-12 refresh: was @cf/meta/llama-3.2-3b-instruct, which Cloudflare retired on
+// 2026-11-20 (HTTP 410, error 5028). Gemma 4 is CF's recommended small model.
+export const DEFAULT_COMPACT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
 export async function loadCompactState(
   env: Env,

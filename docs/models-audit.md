@@ -1,5 +1,61 @@
 # Model catalog audit
 
+## 2026-12-03 refresh
+
+Sources, read live on 2026-12-03:
+
+- Unified catalog: https://developers.cloudflare.com/ai/models/ (324 models, Workers AI and third-party)
+- Workers AI catalog: https://developers.cloudflare.com/workers-ai/models/ (76 models)
+- Each model page (`.../index.md`) for the model id, the `Deprecated` / `Beta` tags, and "Request formats"
+- CF changelog 2026-11-05, "Planned model deprecations on Workers AI"
+
+Verdict: 13 catalog entries were dead (HTTP 410, error 5028, since 2026-11-20). The compact default was one of them. Removed 13, added 27. Net 93 -> 107.
+
+### Removed (CF retired 2026-11-20)
+
+| Id | CF replacement |
+|---|---|
+| `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b`, `@cf/nvidia/nemotron-3-120b-a12b`, `@cf/qwen/qwq-32b`, `@cf/qwen/qwen3-30b-a3b-fp8`, `@cf/moonshotai/kimi-k2.6`, `@cf/moonshotai/kimi-k2.7-code`, `@cf/zai-org/glm-5.2` | `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, `@cf/zai-org/glm-5.3` (frontier) |
+| `@cf/meta/llama-3.2-1b-instruct`, `@cf/meta/llama-3.2-3b-instruct` | `@cf/google/gemma-4-26b-a4b-it`, `@cf/qwen/qwen3.8-27b` (small) |
+| `@cf/stabilityai/stable-diffusion-xl-base-1.0`, `@cf/lykon/dreamshaper-8-lcm` | `@cf/black-forest-labs/flux-2-klein-9b` (in catalog) |
+| `@cf/myshell-ai/melotts` | `@cf/deepgram/aura-2-en` (in catalog) |
+| `@cf/openai/whisper-tiny-en` | `@cf/deepgram/nova-3` (in catalog) |
+
+### Added (data-only, or one shared-path line)
+
+See the `## Unreleased` entry in `CHANGELOG.md` for the list. Rules applied:
+
+- Anthropic and xAI ids new on the CF catalog take the dotted CF form and `binding: true`.
+- OpenAI ids that list "Chat Completions" take the default path. Responses-only ids take `api: "responses"` (none new this round).
+- Google chat ids were checked for the native `contents` usage shape.
+- Third-party chat providers that list "Chat Completions" join `OPENAI_COMPAT_CHAT_PROVIDERS`.
+- Image ids were checked against the fields `buildProxiedImageParams` sends for their provider.
+- Curation: only the newest model of each tier. Skipped `claude-fable-5.1` (5.2 is newer), `grok-4.6` (4.7), `gpt-6-sol` and `gpt-6.1-sol` (6.2), `gpt-6-astra` (6.2), `kimi-k3.1-pro-highspeed`.
+
+### Deferred (needs new dispatch code, or fails curation)
+
+| Upstream | Why |
+|---|---|
+| TTS: `elevenlabs/*`, `inworld/*`, `minimax/speech-*`, `openai/tts-1*`, `google/gemini-3.8-flash-tts`, `xai/grok-tts` | `runTts` covers Workers AI Aura only. TTS fell to 2 English/Spanish voices when MeloTTS retired. Highest-value follow-up. |
+| STT: `assemblyai/universal-3.5-pro`, `elevenlabs/scribe-v3`, `openai/gpt-4o-transcribe`, `xai/grok-stt` | `runStt` covers Workers AI only |
+| Music: `google/lyria-3.5`, `elevenlabs/music-v2` | Music dispatch covers MiniMax only |
+| Video: `klingai/*`, `minimax/h3*`, `alibaba/wan-3.0*`, `lightricks/*`, `pruna/p-video*`, `veed/*`, `black-forest-labs/flux-3-video`, `runwayml/aleph-2`, `alibaba/hh1.1-r2v` | New providers, or per-model param shapes not verified against `buildGenParams` |
+| Image: `openai/gpt-image-2.5-*`, `openai/gpt-image-2.6-*` | Proxy shape fits. The optional `OPENAI_API_KEY` direct path sends the bare id to OpenAI, and the OpenAI-native name is not confirmed. |
+| Image: `black-forest-labs/flux-2-max`, `flux-2-flex`, `flux-3-image-klein`, `krea/*`, `bria/*`, `klingai/kling-v4-image`, `minimax/h3-image*`, `alibaba/qwen-image-3.0-pro`, `alibaba/wan-2.6-image`, `pruna/*`, `topaz/*` | New image provider cases and output shapes |
+| Chat: `meta/muse-spark-1.3`, `muse-wonder-1.0` | Responses-only on a non-OpenAI provider |
+| Chat: `thinkingmachines/inkling*` | Anthropic Messages format on a non-Anthropic provider |
+| Chat: `xiaomi/mimo-v2.6-pro`, `reflection-ai/beam-1.0`, `fireworks/ember-1`, `particle/particle-1`, `z-ai/glm-5.3`, `unbiased/pareto` | Chat Completions, so `OPENAI_COMPAT_CHAT_PROVIDERS` can carry them. Curation: held to keep the picker readable. `z-ai/glm-5.3` duplicates the Workers AI id. |
+| Workers AI: `@cf/cloudflare/clef*`, `@cf/cloudflare/clairic*` | Typed decision/estimation models, not chat |
+| Workers AI: `@cf/moondream/moondream3.1-9B-A2B` | Image-to-Text task, not the chat message shape |
+| Workers AI: `@cf/swiss-ai/apertus-v1.5-8b`, `@cf/utter-project/eurollm-9b-it`, `@cf/daily-co/phonellm-mini-alpha-2` | Gated access form, or alpha |
+
+### Follow-up in this repo
+
+- `src/routes/chat.ts` still carries the SDXL and Dreamshaper image branches. They are dead code now.
+- Deploy smoke for every added id.
+
+---
+
 ## 2026-08-04 follow-up
 
 ### Sprint 1 (v0.170.0)

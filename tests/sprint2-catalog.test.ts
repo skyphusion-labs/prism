@@ -1,7 +1,7 @@
 // Catalog pins for the v0.171.0 Sprint 2 model adds.
 
 import { describe, it, expect } from "vitest";
-import { MODELS } from "../src/models";
+import { MODELS, OPENAI_COMPAT_CHAT_PROVIDERS } from "../src/models";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -24,9 +24,11 @@ describe("v0.171.0 sprint 2 catalog entries", () => {
 
   // Adversarial audit medium finding: stream allowlist must include moonshotai
   // or handleChatStream 501s before runChatStream can route to callOpenAIStream.
+  // 2026-12 refresh: the allowlist and the stream switch read OPENAI_COMPAT_CHAT_PROVIDERS.
   it("handleChatStream allowlist includes moonshotai (no 501 before dispatch)", () => {
-    expect(chatSrc).toMatch(/model\.provider !== "moonshotai"/);
-    expect(chatSrc).toMatch(/provider === "openai" \|\| model\.provider === "moonshotai"/);
+    expect(OPENAI_COMPAT_CHAT_PROVIDERS.has("moonshotai")).toBe(true);
+    expect(chatSrc).toMatch(/!\(model\.provider && OPENAI_COMPAT_CHAT_PROVIDERS\.has\(model\.provider\)\)/);
+    expect(chatSrc).toMatch(/provider === "openai" \|\| \(model\.provider && OPENAI_COMPAT_CHAT_PROVIDERS\.has\(model\.provider\)\)/);
   });
 
   it("adds Grok Imagine Image as xai image", () => {
@@ -43,9 +45,10 @@ describe("v0.171.0 sprint 2 catalog entries", () => {
     expect(m?.type).toBe("image");
   });
 
-  it("keeps Workers AI Kimi K2.x distinct from third-party K3", () => {
-    expect(MODELS.find((x) => x.id === "@cf/moonshotai/kimi-k2.6")).toBeDefined();
-    expect(MODELS.find((x) => x.id === "@cf/moonshotai/kimi-k2.7-code")).toBeDefined();
+  // 2026-12 refresh: CF retired Workers AI Kimi K2.x on 2026-11-20 (HTTP 410). K3 stays.
+  it("keeps third-party K3 and drops retired Workers AI Kimi K2.x", () => {
+    expect(MODELS.find((x) => x.id === "@cf/moonshotai/kimi-k2.6")).toBeUndefined();
+    expect(MODELS.find((x) => x.id === "@cf/moonshotai/kimi-k2.7-code")).toBeUndefined();
     expect(MODELS.find((x) => x.id === "moonshotai/kimi-k3")).toBeDefined();
   });
 });

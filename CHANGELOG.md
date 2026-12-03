@@ -1,3 +1,34 @@
+## Unreleased
+
+### Catalog refresh against the live Cloudflare catalogs (2026-12-03)
+
+**Removed 13 dead models.** Cloudflare retired 24 Workers AI models on 2026-11-20 (changelog 2026-11-05, "Planned model deprecations on Workers AI"). Requests to them now fail with HTTP 410 and error 5028. The catalog carried 13 of them, so each one failed in the picker:
+
+- Chat: `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b`, `@cf/nvidia/nemotron-3-120b-a12b`, `@cf/qwen/qwq-32b`, `@cf/qwen/qwen3-30b-a3b-fp8`, `@cf/moonshotai/kimi-k2.6`, `@cf/moonshotai/kimi-k2.7-code`, `@cf/zai-org/glm-5.2`, `@cf/meta/llama-3.2-1b-instruct`, `@cf/meta/llama-3.2-3b-instruct`
+- Image: `@cf/stabilityai/stable-diffusion-xl-base-1.0`, `@cf/lykon/dreamshaper-8-lcm`
+- TTS: `@cf/myshell-ai/melotts`
+- STT: `@cf/openai/whisper-tiny-en`
+
+**Conversation compact default fixed.** `DEFAULT_COMPACT_MODEL` was `@cf/meta/llama-3.2-3b-instruct`. A compact request with no `model` failed with 410 after 2026-11-20. The default is now `@cf/google/gemma-4-26b-a4b-it`, the small model Cloudflare recommends.
+
+**Added 27 models.** Every id is copied from its Cloudflare model page. Each one uses a dispatcher that exists:
+
+- Anthropic (`binding: true`, dotted CF ids): `claude-fable-5.2`, `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5`
+- xAI (`binding: true`): `grok-4.7`
+- OpenAI (Chat Completions): `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`
+- Google (native `contents` shape): `gemini-3.8-flash`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`
+- Moonshot: `kimi-k3.1-pro`
+- New Chat Completions providers: `alibaba/qwen3.8-max`, `deepseek/deepseek-v4-pro`, `minimax/m3`
+- Workers AI chat: `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, `@cf/zai-org/glm-5.3`, `@cf/qwen/qwen3.8-27b`, `@cf/thinkingmachines/inkling-2-small`
+- Image: `google/nano-banana-2.1`, `recraft/recraftv4-1-flash`, `xai/grok-imagine-image-2.0`, `bytedance/seedream-5.5`
+- Video: `bytedance/seedance-2.5` (shares the Seedance 2.0 image-to-video shape)
+
+**One shared OpenAI-compatible chat path.** `OPENAI_COMPAT_CHAT_PROVIDERS` in `src/models.ts` replaces the hard-coded `moonshotai` checks in `src/routes/chat.ts`. Members: `moonshotai`, `alibaba`, `deepseek`, `minimax`. Non-stream calls use `env.AI.run` with `{ messages }`. Stream calls use `callOpenAIStream`. A new provider is a one-line add, after its CF page lists "Chat Completions" under "Request formats".
+
+Limits: no new id has a live deploy smoke yet. Vision flags on the new Workers AI chat models follow the upstream tag and are unsmoked. Third-party chat entries keep empty capabilities (the K3 convention). The deferred list and the reasons are in `docs/models-audit.md`.
+
+Upgrade: none. No binding, var, secret, or schema changes. `prism-control-plane` mirrors catalog ids in `src/catalog.ts`; update it in a separate pull request.
+
 ## v1.3.1
 
 PATCH: new RAG vector ids carry no identity (#238, prism#232), and operator logs carry no user identity (#239, prism#233).

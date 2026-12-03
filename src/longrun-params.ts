@@ -50,6 +50,8 @@ function imageToVideoParams(
     case "bytedance/seedance-2.0":
     case "bytedance/seedance-2.0-fast":
     case "bytedance/seedance-2.0-mini":
+    // 2026-12 refresh: seedance-2.5 lists the same i2v fields on its CF model page.
+    case "bytedance/seedance-2.5":
       return {
         image: imageUrl,
         prompt: motion,

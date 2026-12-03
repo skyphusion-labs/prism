@@ -82,23 +82,27 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 
 ## Features
 
-**Full model catalog (93 entries):** tables below are generated from `src/models.ts`. Live list always wins: `GET /api/models`. The commercial control plane ([prism-control-plane](https://github.com/skyphusion-labs/prism-control-plane)) mirrors the same ids in `src/catalog.ts`.
+**Full model catalog (107 entries):** tables below are generated from `src/models.ts`. Live list always wins: `GET /api/models`. The commercial control plane ([prism-control-plane](https://github.com/skyphusion-labs/prism-control-plane)) mirrors the same ids in `src/catalog.ts`.
 
 | Modality | Count |
 | --- | ---: |
-| Chat | 44 |
-| Image | 21 |
-| Video | 19 |
-| Text-to-speech (TTS) | 3 |
-| Speech-to-text (STT) | 4 |
+| Chat | 57 |
+| Image | 23 |
+| Video | 20 |
+| Text-to-speech (TTS) | 2 |
+| Speech-to-text (STT) | 3 |
 | Music | 1 |
 | Live voice (Flux) | 1 |
-| **Total** | **93** |
+| **Total** | **107** |
 
-#### Chat (44)
+#### Chat (57)
 
 | Model id | Notes |
 | --- | --- |
+| `anthropic/claude-fable-5.2` | Anthropic; binding |
+| `anthropic/claude-opus-5.5` | Anthropic; binding |
+| `anthropic/claude-sonnet-5.5` | Anthropic; binding |
+| `anthropic/claude-haiku-5.5` | Anthropic; binding |
 | `anthropic/claude-fable-5` | Anthropic; binding |
 | `anthropic/claude-sonnet-5` | Anthropic |
 | `anthropic/claude-opus-5` | Anthropic |
@@ -107,18 +111,28 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 | `anthropic/claude-opus-4-6` | Anthropic |
 | `anthropic/claude-sonnet-4-6` | Anthropic |
 | `anthropic/claude-haiku-4-5` | Anthropic |
+| `xai/grok-4.7` | xAI; binding |
 | `xai/grok-4.5` | xAI |
 | `xai/grok-4.3` | xAI |
 | `xai/grok-4.20-multi-agent-0309` | xAI multi-agent |
 | `xai/grok-4.20-0309-reasoning` | xAI reasoning |
 | `moonshotai/kimi-k3` | Moonshot UB |
-| `@cf/moonshotai/kimi-k2.6` | Workers AI |
-| `@cf/moonshotai/kimi-k2.7-code` | Workers AI, vision |
+| `moonshotai/kimi-k3.1-pro` | Moonshot UB |
+| `alibaba/qwen3.8-max` | Alibaba UB |
+| `deepseek/deepseek-v4-pro` | DeepSeek UB |
+| `minimax/m3` | MiniMax UB |
+| `@cf/deepseek-ai/deepseek-v4.1-flash-1017` | Workers AI, vision |
+| `@cf/zai-org/glm-5.3` | Workers AI |
+| `@cf/thinkingmachines/inkling-2-small` | Workers AI, vision |
 | `@cf/openai/gpt-oss-120b` | Workers AI, reasoning |
 | `@cf/meta/llama-4-scout-17b-16e-instruct` | Workers AI, vision |
 | `@cf/google/gemma-4-26b-a4b-it` | Workers AI, vision |
 | `@cf/openai/gpt-oss-20b` | Workers AI |
 | `openai/gpt-5.5` | OpenAI UB |
+| `openai/gpt-6.2-astra` | OpenAI UB |
+| `openai/gpt-6.2-sol` | OpenAI UB |
+| `openai/gpt-6.1-terra` | OpenAI UB |
+| `openai/gpt-6-luna` | OpenAI UB |
 | `openai/gpt-5.5-pro` | OpenAI Responses |
 | `openai/gpt-5.6-sol` | OpenAI Responses |
 | `openai/gpt-5.6-terra` | OpenAI Responses |
@@ -128,54 +142,56 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 | `openai/o4-mini` | OpenAI reasoning |
 | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Workers AI |
 | `@cf/meta/llama-3.2-11b-vision-instruct` | Workers AI, vision |
-| `@cf/meta/llama-3.2-3b-instruct` | Workers AI |
-| `@cf/qwen/qwen3-30b-a3b-fp8` | Workers AI |
-| `@cf/qwen/qwq-32b` | Workers AI, reasoning |
 | `@cf/qwen/qwen2.5-coder-32b-instruct` | Workers AI |
-| `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b` | Workers AI |
+| `@cf/qwen/qwen3.8-27b` | Workers AI, vision |
 | `@cf/mistralai/mistral-small-3.1-24b-instruct` | Workers AI, vision |
 | `@cf/zai-org/glm-4.7-flash` | Workers AI |
-| `@cf/zai-org/glm-5.2` | Workers AI |
-| `@cf/nvidia/nemotron-3-120b-a12b` | Workers AI |
 | `@cf/aisingapore/gemma-sea-lion-v4-27b-it` | Workers AI |
 | `google/gemini-3.1-pro` | Google Gemini, binding |
 | `google/gemini-3.5-flash` | Google Gemini, binding |
 | `google/gemini-3.6-flash` | Google Gemini, binding |
+| `google/gemini-3.8-flash` | Google Gemini, binding |
+| `google/gemini-4-argon` | Google Gemini, binding |
+| `google/gemini-4-carbon` | Google Gemini, binding |
+| `google/gemini-4-neon` | Google Gemini, binding |
+| `google/gemini-4-hydrogen` | Google Gemini, binding |
 | `@cf/ibm-granite/granite-4.0-h-micro` | Workers AI |
-| `@cf/meta/llama-3.2-1b-instruct` | Workers AI |
 
-#### Image (21)
+#### Image (23)
 
 | Model id | Notes |
 | --- | --- |
 | `google/nano-banana-pro` | Google UB |
 | `google/nano-banana-2` | Google UB |
 | `google/nano-banana-2-lite` | Google UB |
+| `google/nano-banana-2.1` | Google UB |
 | `google/imagen-4` | Google UB |
 | `openai/gpt-image-1.5` | OpenAI UB; transparent PNG needs `OPENAI_API_KEY` |
 | `openai/gpt-image-2` | OpenAI UB; transparent PNG needs `OPENAI_API_KEY` |
 | `recraft/recraftv4` | Recraft UB |
 | `recraft/recraftv4-1` | Recraft UB |
 | `recraft/recraftv4-1-pro` | Recraft UB |
+| `recraft/recraftv4-1-flash` | Recraft UB |
 | `xai/grok-imagine-image` | xAI UB |
 | `xai/grok-imagine-image-quality` | xAI UB |
+| `xai/grok-imagine-image-2.0` | xAI UB |
 | `bytedance/seedream-5-pro` | ByteDance UB |
 | `bytedance/seedream-5-lite` | ByteDance UB |
+| `bytedance/seedream-5.5` | ByteDance UB |
 | `@cf/black-forest-labs/flux-2-klein-9b` | FLUX 2; up to 4 refs |
 | `@cf/black-forest-labs/flux-2-klein-4b` | FLUX 2; up to 4 refs |
 | `@cf/black-forest-labs/flux-2-dev` | FLUX 2 multi-reference |
 | `@cf/black-forest-labs/flux-1-schnell` | FLUX-1 fast |
 | `@cf/leonardo/lucid-origin` | Leonardo |
 | `@cf/leonardo/phoenix-1.0` | Leonardo |
-| `@cf/lykon/dreamshaper-8-lcm` | Fast SD |
-| `@cf/stabilityai/stable-diffusion-xl-base-1.0` | SDXL |
 
-#### Video (19)
+#### Video (20)
 
 | Model id | Notes |
 | --- | --- |
 | `google/veo-3.1` | Workflow long-run |
 | `google/veo-3.1-fast` | Workflow long-run |
+| `bytedance/seedance-2.5` | Workflow long-run; i2v |
 | `bytedance/seedance-2.0` | Workflow long-run |
 | `bytedance/seedance-2.0-fast` | Workflow long-run |
 | `bytedance/seedance-2.0-mini` | Workflow long-run |
@@ -194,21 +210,19 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 | `vidu/q3-pro` | Workflow long-run |
 | `vidu/q3-turbo` | Workflow long-run |
 
-#### TTS (3)
+#### TTS (2)
 
 | Model id | Notes |
 | --- | --- |
 | `@cf/deepgram/aura-2-en` | English |
 | `@cf/deepgram/aura-2-es` | Spanish speakers |
-| `@cf/myshell-ai/melotts` | Multilingual |
 
-#### STT (4)
+#### STT (3)
 
 | Model id | Notes |
 | --- | --- |
 | `@cf/openai/whisper-large-v3-turbo` | Best quality |
 | `@cf/openai/whisper` | General |
-| `@cf/openai/whisper-tiny-en` | Fast English |
 | `@cf/deepgram/nova-3` | Accurate batch |
 
 #### Music (1)
@@ -756,13 +770,12 @@ Video gen is the most expensive feature in this playground.
 
 Attach an audio file, pick a Whisper model, click Run. The worker calls Whisper directly via `env.AI.run` (no async; Whisper completes in seconds) and stores the transcript as the chat's `output` text. The audio's bytes are not persisted; only the transcript is kept on the row's attachment record, same convention as the chat-path audio attachments.
 
-Four one-shot models are exposed:
+Three one-shot models are exposed:
 - `@cf/openai/whisper-large-v3-turbo` (default; best quality, multilingual)
 - `@cf/openai/whisper` (general purpose, slightly older)
-- `@cf/openai/whisper-tiny-en` (fast, English-only, beta)
 - `@cf/deepgram/nova-3` (Deepgram Nova-3; accurate)
 
-All four are hosted on Workers AI (no Unified Billing needed).
+All three are hosted on Workers AI (no Unified Billing needed). Cloudflare retired `@cf/openai/whisper-tiny-en` on 2026-11-20 and names Nova-3 as its replacement.
 
 ## Voice chat
 
