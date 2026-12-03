@@ -1,4 +1,4 @@
-// Model catalog (v0.18.4).
+// Model catalog.
 //
 // Extracted from src/index.ts for navigability. This file is the single
 // authoritative list of models the worker exposes; adding or removing
@@ -37,7 +37,22 @@ export type Provider =
   | "pixverse"
   | "vidu"
   | "recraft"
-  | "moonshotai";
+  | "moonshotai"
+  | "deepseek";
+
+// 2026-12 refresh: third-party Unified Billing chat providers whose Cloudflare catalog
+// request format is Chat Completions ({ messages } in, OpenAI-compatible SSE
+// out). They share one dispatch path: env.AI.run with { messages } for
+// POST /api/chat, and callOpenAIStream for POST /api/chat/stream. A provider
+// here must list "Chat Completions" under "Request formats" on its CF model
+// page. alibaba and minimax also carry video/music entries; this set only
+// governs type "chat".
+export const OPENAI_COMPAT_CHAT_PROVIDERS: ReadonlySet<Provider> = new Set<Provider>([
+  "moonshotai",
+  "alibaba",
+  "deepseek",
+  "minimax",
+]);
 
 export interface ModelEntry {
   id: string;
@@ -74,6 +89,14 @@ export const MODELS: ModelEntry[] = [
   // catalog surface; the legacy AI Gateway anthropic allowlist is frozen and
   // forwards this id keyless (provider 401, surfaced as a 502). The binding
   // path injects credentials. Dispatch lives in src/providers/anthropic.ts.
+  // 2026-12 catalog refresh: Claude 5.x family. New CF Unified Billing ids use
+  // the dotted CF form (anthropic/claude-opus-5.5), so they need binding: true
+  // (the binding path passes the full CF id; the legacy path strips the prefix
+  // and sends Anthropic's native name).
+  { id: "anthropic/claude-fable-5.2",                   label: "Claude Fable 5.2 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
+  { id: "anthropic/claude-opus-5.5",                    label: "Claude Opus 5.5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
+  { id: "anthropic/claude-sonnet-5.5",                  label: "Claude Sonnet 5.5 (Anthropic)",        group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
+  { id: "anthropic/claude-haiku-5.5",                   label: "Claude Haiku 5.5 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
   { id: "anthropic/claude-fable-5",                     label: "Claude Fable 5 (Anthropic)",           group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
   { id: "anthropic/claude-sonnet-5",                    label: "Claude Sonnet 5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
   // v0.170.0: Claude Opus 5 (near-Fable intelligence, lower price). New CF
@@ -89,6 +112,8 @@ export const MODELS: ModelEntry[] = [
   // v0.170.0: grok-4.5 re-added via env.AI.run binding (binding: true). CF docs
   // now list it on the Unified Billing catalog with working env.AI.run examples;
   // legacy gateway allowlist remains frozen for new ids.
+  // 2026-12 refresh: grok-4.7 (Chat Completions on the CF catalog); binding path, as grok-4.5.
+  { id: "xai/grok-4.7",                                 label: "Grok 4.7 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true },
   { id: "xai/grok-4.5",                                 label: "Grok 4.5 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true },
   { id: "xai/grok-4.3",                                 label: "Grok 4.3 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true },
   { id: "xai/grok-4.20-multi-agent-0309",               label: "Grok 4.20 Multi-Agent (xAI)",          group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true },
@@ -104,8 +129,18 @@ export const MODELS: ModelEntry[] = [
   // OpenAI-compatible SSE path (callOpenAIStream). Vision claimed upstream;
   // multimodal-in through the proxy is unsmoked, so caps stay empty like OpenAI.
   { id: "moonshotai/kimi-k3",                           label: "Kimi K3 (Moonshot, 1M ctx)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true },
-  { id: "@cf/moonshotai/kimi-k2.6",                     label: "Kimi K2.6 (1T)",               group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/moonshotai/kimi-k2.7-code",                label: "Kimi K2.7 Code (1T, vision)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
+  { id: "moonshotai/kimi-k3.1-pro",                     label: "Kimi K3.1 Pro (Moonshot, 1M ctx)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true },
+  // 2026-12 refresh: more Chat Completions providers on OPENAI_COMPAT_CHAT_PROVIDERS.
+  // Caps stay empty: multimodal-in through the proxy is unsmoked (K3 convention).
+  { id: "alibaba/qwen3.8-max",                          label: "Qwen 3.8 Max (Alibaba)",       group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "alibaba", streaming: true },
+  { id: "deepseek/deepseek-v4-pro",                     label: "DeepSeek V4 Pro (DeepSeek)",   group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "deepseek", streaming: true },
+  { id: "minimax/m3",                                   label: "MiniMax M3 (1M ctx)",          group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "minimax", streaming: true },
+  // 2026-12 refresh: Workers AI replacements CF recommends for the models it retired on
+  // 2026-11-20 (HTTP 410, error 5028): deepseek-v4.1-flash and glm-5.3 for
+  // frontier needs, qwen3.8-27b (and gemma-4, below) for smaller needs.
+  { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",     label: "DeepSeek V4.1 Flash (1M ctx, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
+  { id: "@cf/zai-org/glm-5.3",                          label: "GLM-5.3 (Z.AI, agentic coding)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true },
+  { id: "@cf/thinkingmachines/inkling-2-small",         label: "Inkling 2 Small (Thinking Machines, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
   { id: "@cf/openai/gpt-oss-120b",                      label: "GPT-OSS 120B (reasoning)",     group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true },
   { id: "@cf/meta/llama-4-scout-17b-16e-instruct",      label: "Llama 4 Scout (MoE, vision)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
   { id: "@cf/google/gemma-4-26b-a4b-it",                label: "Gemma 4 26B (vision)",         group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
@@ -121,6 +156,12 @@ export const MODELS: ModelEntry[] = [
   // capabilities is empty: multimodal-in through the proxied binding is
   // unverified, so the attach affordance stays off.
   { id: "openai/gpt-5.5",                               label: "GPT-5.5 (OpenAI)",          group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  // 2026-12 refresh: GPT-6 generation. The CF pages list Chat Completions and Responses,
+  // so the default Chat Completions path applies (no api flag).
+  { id: "openai/gpt-6.2-astra",                         label: "GPT-6.2 Astra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-6.2-sol",                           label: "GPT-6.2 Sol (OpenAI)",      group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-6.1-terra",                         label: "GPT-6.1 Terra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-6-luna",                            label: "GPT-6 Luna (OpenAI)",       group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
   // v0.173.0: Responses API only (not Chat Completions). Flagged api:"responses".
   { id: "openai/gpt-5.5-pro",                           label: "GPT-5.5 Pro (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
   { id: "openai/gpt-5.6-sol",                           label: "GPT-5.6 Sol (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
@@ -132,17 +173,12 @@ export const MODELS: ModelEntry[] = [
   // Meta
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",     label: "Llama 3.3 70B (fp8)",          group: "Chat \u00b7 Meta",     type: "chat", capabilities: [], streaming: true },
   { id: "@cf/meta/llama-3.2-11b-vision-instruct",       label: "Llama 3.2 11B (vision)",       group: "Chat \u00b7 Meta",     type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/meta/llama-3.2-3b-instruct",               label: "Llama 3.2 3B",                 group: "Chat \u00b7 Meta",     type: "chat", capabilities: [], streaming: true },
   // Qwen
-  { id: "@cf/qwen/qwen3-30b-a3b-fp8",                   label: "Qwen3 30B MoE",                group: "Chat \u00b7 Qwen",     type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/qwen/qwq-32b",                             label: "QwQ 32B (reasoning)",          group: "Chat \u00b7 Qwen",     type: "chat", capabilities: [], streaming: true },
   { id: "@cf/qwen/qwen2.5-coder-32b-instruct",          label: "Qwen2.5 Coder 32B",            group: "Chat \u00b7 Qwen",     type: "chat", capabilities: [], streaming: true },
+  { id: "@cf/qwen/qwen3.8-27b",                         label: "Qwen 3.8 27B (vision)",        group: "Chat \u00b7 Qwen",     type: "chat", capabilities: ["vision"], streaming: true },
   // Other
-  { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", label: "DeepSeek R1 32B",              group: "Chat \u00b7 Other",    type: "chat", capabilities: [], streaming: true },
   { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", label: "Mistral Small 3.1 (vision)",   group: "Chat \u00b7 Other",    type: "chat", capabilities: ["vision"], streaming: true },
   { id: "@cf/zai-org/glm-4.7-flash",                    label: "GLM-4.7 Flash (Z.AI, 100+ lang)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/zai-org/glm-5.2",                          label: "GLM-5.2 (Z.AI, agentic coding)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/nvidia/nemotron-3-120b-a12b",              label: "Nemotron 3 120B (NVIDIA, agentic)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
   { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it",     label: "SEA-LION v4 27B (SE Asian langs)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
   // Gemini proxied via Unified Billing (v0.21.3; streaming v0.21.4). NOT
   // OpenAI-shaped: native contents/candidates format, transformed by
@@ -153,12 +189,18 @@ export const MODELS: ModelEntry[] = [
   { id: "google/gemini-3.5-flash",                      label: "Gemini 3.5 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
   // v0.170.0: newer Flash tier; same Generate Content / google dispatcher path.
   { id: "google/gemini-3.6-flash",                      label: "Gemini 3.6 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
+  // 2026-12 refresh: same native contents/candidates shape as 3.6 (verified on the CF
+  // model pages), so the google dispatcher covers them.
+  { id: "google/gemini-3.8-flash",                      label: "Gemini 3.8 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-4-argon",                        label: "Gemini 4 Argon (Google, frontier)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-4-carbon",                       label: "Gemini 4 Carbon (Google, reasoning)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-4-neon",                         label: "Gemini 4 Neon (Google)",    group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-4-hydrogen",                     label: "Gemini 4 Hydrogen (Google, fast)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
   // @cf/google/gemma-3-12b-it removed v0.165.0: marked Deprecated on the
   // Workers AI model list; gemma-4-26b-a4b-it (above) is the current Gemma.
   { id: "@cf/ibm-granite/granite-4.0-h-micro",          label: "Granite 4.0 Micro (IBM)",      group: "Chat \u00b7 Other",    type: "chat", capabilities: [], streaming: true },
   // @hf/nousresearch/hermes-2-pro-mistral-7b removed v0.165.0: marked
   // Deprecated (and Beta) on the Workers AI model list.
-  { id: "@cf/meta/llama-3.2-1b-instruct",               label: "Llama 3.2 1B (tiny, cheap)",   group: "Chat \u00b7 Meta",     type: "chat", capabilities: [], streaming: true },
 
   // ---- Image generation ----
   // Google proxied (Unified Billing): URL-returning, different schema from the
@@ -169,6 +211,8 @@ export const MODELS: ModelEntry[] = [
   { id: "google/nano-banana-2",                         label: "Nano Banana 2 (Google)",     group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
   // v0.172.0: fast/cheap Nano Banana sibling; same google proxied image path.
   { id: "google/nano-banana-2-lite",                    label: "Nano Banana 2 Lite (Google)", group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
+  // 2026-12 refresh: same { prompt, output_format: "png" } schema; google image path.
+  { id: "google/nano-banana-2.1",                       label: "Nano Banana 2.1 (Google)",   group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
   { id: "google/imagen-4",                              label: "Imagen 4 (Google)",          group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
   // gpt-image-1.5 (v0.22.0). Opaque on CF proxy by default ({ prompt, quality,
   // size }; proxy 7003-rejects background/output_format). Optional OPENAI_API_KEY
@@ -183,28 +227,31 @@ export const MODELS: ModelEntry[] = [
   // v0.172.0: standard-res V4.1 (pro is 2048px+); same recraft dispatcher.
   { id: "recraft/recraftv4-1",                          label: "Recraft V4.1 (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
   { id: "recraft/recraftv4-1-pro",                      label: "Recraft V4.1 Pro (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
+  // 2026-12 refresh: fast/cheap V4.1 raster; bare { prompt }, recraft path.
+  { id: "recraft/recraftv4-1-flash",                    label: "Recraft V4.1 Flash (fast, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
   // v0.171.0: xAI / ByteDance image via buildProxiedImageParams +
   // extractProxiedImageAsset. Seedream: result.images[]; Grok Imagine:
   // b64_json (ZDR) or URL, normalized by extractProxiedImageAsset.
   { id: "xai/grok-imagine-image",                       label: "Grok Imagine Image (xAI)",     group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
   // v0.172.0: higher-fidelity Grok Imagine sibling; same xai image path.
   { id: "xai/grok-imagine-image-quality",               label: "Grok Imagine Image Quality (xAI)", group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
+  // 2026-12 refresh: accepts response_format b64_json, as its siblings; xai image path.
+  { id: "xai/grok-imagine-image-2.0",                   label: "Grok Imagine Image 2.0 (xAI)", group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
   { id: "bytedance/seedream-5-pro",                     label: "Seedream 5 Pro (ByteDance)",   group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
   // v0.172.0: lighter/faster Seedream; same bytedance image path (images[]).
   { id: "bytedance/seedream-5-lite",                    label: "Seedream 5 Lite (ByteDance)",  group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
+  // 2026-12 refresh: same bare { prompt } shape; bytedance image path.
+  { id: "bytedance/seedream-5.5",                       label: "Seedream 5.5 (ByteDance)",     group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
   { id: "@cf/black-forest-labs/flux-2-klein-9b",        label: "FLUX 2 Klein 9B (frontier)",   group: "Image Gen",            type: "image", capabilities: [] },
   { id: "@cf/black-forest-labs/flux-2-klein-4b",        label: "FLUX 2 Klein 4B (faster)",     group: "Image Gen",            type: "image", capabilities: [] },
   { id: "@cf/black-forest-labs/flux-2-dev",             label: "FLUX 2 Dev (multi-reference)", group: "Image Gen",            type: "image", capabilities: [] },
   { id: "@cf/black-forest-labs/flux-1-schnell",         label: "FLUX-1 schnell (fast)",        group: "Image Gen",            type: "image", capabilities: [] },
   { id: "@cf/leonardo/lucid-origin",                    label: "Lucid Origin (Leonardo)",      group: "Image Gen",            type: "image", capabilities: [] },
   { id: "@cf/leonardo/phoenix-1.0",                     label: "Phoenix 1.0 (Leonardo)",       group: "Image Gen",            type: "image", capabilities: [] },
-  { id: "@cf/lykon/dreamshaper-8-lcm",                  label: "Dreamshaper 8 LCM (fast SD)",  group: "Image Gen",            type: "image", capabilities: [] },
-  { id: "@cf/stabilityai/stable-diffusion-xl-base-1.0", label: "Stable Diffusion XL (SDXL)",   group: "Image Gen",            type: "image", capabilities: [] },
 
   // ---- Text-to-speech ----
   { id: "@cf/deepgram/aura-2-en",                       label: "Aura-2 English (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [] },
   { id: "@cf/deepgram/aura-2-es",                       label: "Aura-2 Spanish (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [] },
-  { id: "@cf/myshell-ai/melotts",                       label: "MeloTTS (multilingual)",       group: "TTS",                  type: "tts",   capabilities: [] },
 
   // ---- Speech-to-text ----
   // Attach an audio file, pick a model, get the transcript. Audio file is
@@ -212,7 +259,6 @@ export const MODELS: ModelEntry[] = [
   // Deepgram have different input/output contracts; runStt adapts per model.
   { id: "@cf/openai/whisper-large-v3-turbo",            label: "Whisper Large v3 Turbo (best)", group: "Speech-to-text",      type: "stt",   capabilities: [] },
   { id: "@cf/openai/whisper",                           label: "Whisper (general purpose)",    group: "Speech-to-text",       type: "stt",   capabilities: [] },
-  { id: "@cf/openai/whisper-tiny-en",                   label: "Whisper Tiny EN (fast, beta)", group: "Speech-to-text",       type: "stt",   capabilities: [] },
   { id: "@cf/deepgram/nova-3",                          label: "Deepgram Nova-3 (accurate)",   group: "Speech-to-text",       type: "stt",   capabilities: [] },
   // @cf/deepgram/flux is websocket-only (error 8006 over the request/response
   // binding), so it is NOT a one-shot "stt" model. It is a live "voice" session:
@@ -230,6 +276,9 @@ export const MODELS: ModelEntry[] = [
   { id: "google/veo-3.1-fast",                          label: "Veo 3.1 Fast (Google)",          group: "Video Gen", type: "video", capabilities: [], provider: "google" },
   // google/veo-3 and google/veo-3-fast: CF returns 7010 deprecated
   // ("use google/veo-3.1-fast instead"); removed from catalog 2026-08-04.
+  // 2026-12 refresh: Seedance 2.5 shares the 2.0 i2v schema (image, integer duration,
+  // resolution, aspect_ratio, fps 24); see imageToVideoParams.
+  { id: "bytedance/seedance-2.5",                       label: "Seedance 2.5 (ByteDance)",       group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
   { id: "bytedance/seedance-2.0",                       label: "Seedance 2.0 (ByteDance)",       group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
   { id: "bytedance/seedance-2.0-fast",                  label: "Seedance 2.0 Fast (ByteDance)",  group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
   // v0.170.0: compact/cost-efficient Seedance sibling; same t2v/i2v param shape.
