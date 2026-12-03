@@ -10,7 +10,7 @@
 // emit `input_tokens`/`output_tokens`. We accept both and prefer the OpenAI
 // names when both are present.
 //
-// Reasoning models (gpt-oss-120b, qwq-32b, deepseek-r1-distill-qwen-32b)
+// Reasoning models (for example gpt-oss-120b)
 // emit `<think>...</think>` blocks inside `response`. The interpreter passes
 // them through unchanged; the UI is responsible for folding them if desired.
 

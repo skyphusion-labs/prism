@@ -619,20 +619,17 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
       // The matrix:
       //   FLUX-1 schnell, Lucid Origin   - JSON in,    JSON out (base64).   Gateway path works.
       //   FLUX-2 (Klein 9b/4b, Dev)      - multipart in, JSON out (base64). Gateway can't proxy stream input.
-      //   Phoenix 1.0, Dreamshaper 8 LCM - JSON in,    ReadableStream out.  Gateway can't proxy stream output.
+      //   Phoenix 1.0                    - JSON in,    ReadableStream out.  Gateway can't proxy stream output.
       //
-      // Solution: bypass the AI Gateway for the five problematic models by
+      // Solution: bypass the AI Gateway for the four problematic models by
       // calling env.AI.run directly without the gateway option, and detect
       // the response shape at runtime so we can drain a ReadableStream into
       // bytes or extract base64 from JSON as appropriate. Cost: no AI Gateway
       // observability/caching for these specific models (ai_gateway_log_id
       // stays null on the persisted row).
       const isFlux2 = model.id.startsWith("@cf/black-forest-labs/flux-2-");
-      const isSdxl = model.id === "@cf/stabilityai/stable-diffusion-xl-base-1.0";
       const bypassGateway = isFlux2
-        || model.id === "@cf/leonardo/phoenix-1.0"
-        || model.id === "@cf/lykon/dreamshaper-8-lcm"
-        || isSdxl; // SDXL returns a ReadableStream image; gateway can't proxy it
+        || model.id === "@cf/leonardo/phoenix-1.0";
 
       let runParams: unknown;
 
@@ -690,12 +687,6 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
           params.steps = 4;
           delete params.negative_prompt;
         }
-        // SDXL's step field is `num_steps` (max 20), not `steps`; swap to avoid
-        // sending an unknown/over-max field.
-        if (isSdxl) {
-          delete params.steps;
-          params.num_steps = 20;
-        }
         runParams = params;
       }
 
@@ -718,7 +709,7 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
 
       // Two response shapes are possible:
       //   1. JSON { image: "base64..." } - FLUX-1, FLUX-2, Lucid Origin
-      //   2. ReadableStream of raw PNG bytes - Phoenix, Dreamshaper
+      //   2. ReadableStream of raw PNG bytes - Phoenix
       // Detect at runtime rather than mapping per-model; safer if Cloudflare
       // shifts a model from one shape to the other.
       if (result instanceof ReadableStream) {
@@ -739,9 +730,7 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
           bytes.set(c, offset);
           offset += c.length;
         }
-        // All stream-output image models here emit PNG bytes. (The SDXL docs
-        // claim image/jpg, but the binding's actual output is PNG, confirmed
-        // live, so we don't special-case it.)
+        // All stream-output image models here emit PNG bytes.
         mime = "image/png";
       } else {
         const b64 = (result as { image?: string })?.image;
