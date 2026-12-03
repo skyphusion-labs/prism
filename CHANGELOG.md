@@ -1,8 +1,8 @@
 ## Unreleased
 
-### Hosted deploy drops the SEARCH service binding
+### Web search binding is opt-in in the template
 
-The v1.4.0 deploy failed at upload with Cloudflare error 10143: the `SEARCH` service binding names the `skyphusion-search` Worker, which no longer exists on the hosted account. The deploy workflow's render step now strips that `[[services]]` block and refuses to deploy if it survives. `rag.ts` already treats a missing binding as source status `"absent"`, so RAG keeps Wikipedia retrieval and the hosted deploy loses web search until a replacement backend lands (#276). `wrangler.example.toml` is unchanged, so self-hosters who run `skyphusion-search` keep it.
+The v1.4.0 deploy failed at upload with Cloudflare error 10143: the `SEARCH` service binding names the `skyphusion-search` Worker, which no longer exists (search-mcp is retired, #244). `wrangler.example.toml` now ships that `[[services]]` block commented out, the same opt-in pattern as `VEC_METADATA_FILTER`, so neither the hosted deploy nor a fresh self-host binds a Worker that is not there. `rag.ts` already treats a missing binding as source status `"absent"`, so RAG keeps Wikipedia retrieval. Hosted web search is off until a replacement backend lands (#276).
 
 ## v1.4.0
 

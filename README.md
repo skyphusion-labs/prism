@@ -411,7 +411,7 @@ Do **not** use a **Bypass** policy on the main app URL. Bypass skips login, so t
 
 ### 7. Optional: web search
 
-Web search calls the `skyphusion-search` Worker through a service binding. The committed template already declares it:
+Web search calls a `skyphusion-search` Worker through a service binding. search-mcp, which built that Worker, is retired, so the template ships the block commented out and web search is off by default (a replacement backend is tracked in #276). If you run that Worker, uncomment the block:
 
 ```toml
 [[services]]
@@ -420,7 +420,7 @@ service = "skyphusion-search"
 entrypoint = "SearchEntrypoint"
 ```
 
-Copy that block into your `wrangler.toml`. If you do not run a worker with that script name, delete the block instead: `wrangler deploy` fails when the service does not exist. With the binding absent, the response says that source is `absent` and Wikipedia still runs. Wikipedia needs no config. See [Web search](#web-search) below.
+Leave it commented out if you do not run a worker with that script name: `wrangler deploy` fails with error 10143 when the service does not exist. With the binding absent, the response says that source is `absent` and Wikipedia still runs. Wikipedia needs no config. See [Web search](#web-search) below.
 
 ### 8. Local development
 
@@ -965,7 +965,7 @@ Per-turn opt-in: the toggle is not sticky across turns. Each turn decides indepe
 
 ### Setup
 
-Add the service binding to your `wrangler.toml` (already in `wrangler.example.toml`) and redeploy. Wikipedia needs no config.
+Uncomment the service binding in your `wrangler.toml` (it ships commented out in `wrangler.example.toml`) and redeploy. Wikipedia needs no config.
 
 ```toml
 [[services]]
@@ -974,7 +974,7 @@ service = "skyphusion-search"
 entrypoint = "SearchEntrypoint"
 ```
 
-The binding calls the named entrypoint, not `POST /ask`. There is no Origin header and no Turnstile token. The search worker's script must export `SearchEntrypoint` (search-mcp). Delete the `[[services]]` block if that worker is not on your account.
+The binding calls the named entrypoint, not `POST /ask`. There is no Origin header and no Turnstile token. The search worker's script must export `SearchEntrypoint` (search-mcp). Keep the `[[services]]` block commented out if that worker is not on your account.
 
 ### Caveats worth knowing
 
