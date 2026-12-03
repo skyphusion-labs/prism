@@ -1,4 +1,11 @@
-## Unreleased
+## v1.4.1
+
+PATCH: ships the v1.4.0 catalog refresh, whose deploy failed. `wrangler.example.toml` no longer binds the retired `skyphusion-search` Worker (#277).
+
+### Upgrade
+
+None for public-mode deploys, including play.skyphusion.org: this release also carries v1.4.0, so its upgrade notes apply. Self-hosters who run their own `skyphusion-search` Worker: uncomment the `[[services]]` block in your `wrangler.toml`. A `wrangler.toml` you already rendered keeps the binding as is.
+
 
 ### Web search binding is opt-in in the template
 
