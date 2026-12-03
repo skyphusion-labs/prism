@@ -54,17 +54,18 @@ bucket_name = "skyphusion-llm"
 binding = "VEC"
 index_name = "skyphusion-llm-vec"
 
-# Opt-in web search. Service binding to the skyphusion-search Worker,
-# named entrypoint SearchEntrypoint, method search(question). Source
-# repo skyphusion-labs/search-mcp. This is not POST /ask: that route
-# checks Origin and Turnstile. Self-hosters who do not run that worker
-# delete this block: wrangler deploy fails when the named service does
-# not exist. With the binding absent, that source reports status
-# "absent" and Wikipedia still runs.
-[[services]]
-binding = "SEARCH"
-service = "skyphusion-search"
-entrypoint = "SearchEntrypoint"
+# Opt-in web search, off by default. Service binding to a skyphusion-search
+# Worker, named entrypoint SearchEntrypoint, method search(question). This is
+# not POST /ask: that route checks Origin and Turnstile. search-mcp is retired
+# (#244), so no such Worker exists unless you run one; a replacement backend is
+# tracked in #276. Uncomment only if that Worker is on your account:
+# wrangler deploy fails with error 10143 when the named service does not
+# exist. With the binding absent, that source reports status "absent" and
+# Wikipedia still runs.
+# [[services]]
+# binding = "SEARCH"
+# service = "skyphusion-search"
+# entrypoint = "SearchEntrypoint"
 
 # Static frontend (HTML, CSS, JS).
 [assets]
