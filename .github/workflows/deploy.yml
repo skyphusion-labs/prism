@@ -53,6 +53,12 @@ jobs:
           # Refuse to deploy without it: a template edit that renamed or moved the line would
           # otherwise drop the flag silently and the deploy would still go green.
           grep -qx 'VEC_METADATA_FILTER = "on"' wrangler.toml || { echo "::error::rendered wrangler.toml has no VEC_METADATA_FILTER = \"on\""; exit 1; }
+          # The skyphusion-search Worker is gone from the account (v1.4.0 deploy failed with
+          # Cloudflare 10143), so the hosted deploy drops the SEARCH service binding. rag.ts
+          # reports that source as "absent" and Wikipedia still runs. Restore this binding
+          # when a hosted web-search backend is back (#276).
+          sed -i '/^\[\[services\]\]$/,/^entrypoint = "SearchEntrypoint"$/d' wrangler.toml
+          if grep -q 'skyphusion-search"' wrangler.toml; then echo "::error::rendered wrangler.toml still binds skyphusion-search"; exit 1; fi
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply skyphusion-llm --remote
       - name: Deploy

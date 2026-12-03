@@ -1,3 +1,9 @@
+## Unreleased
+
+### Hosted deploy drops the SEARCH service binding
+
+The v1.4.0 deploy failed at upload with Cloudflare error 10143: the `SEARCH` service binding names the `skyphusion-search` Worker, which no longer exists on the hosted account. The deploy workflow's render step now strips that `[[services]]` block and refuses to deploy if it survives. `rag.ts` already treats a missing binding as source status `"absent"`, so RAG keeps Wikipedia retrieval and the hosted deploy loses web search until a replacement backend lands (#276). `wrangler.example.toml` is unchanged, so self-hosters who run `skyphusion-search` keep it.
+
 ## v1.4.0
 
 MINOR: the catalog drops 13 models that Cloudflare retired and adds 27 current ones (#250). Chat Completions providers share one dispatch path.
