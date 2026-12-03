@@ -49,7 +49,9 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
-    "undici": "7.29.0",
-    "sharp": "0.35.4"
+    "undici": "7.30.1",
+    "sharp": "0.35.5",
+    "ws": "^8.23.0",
+    "zod": "^4.6.6"
   }
 }
