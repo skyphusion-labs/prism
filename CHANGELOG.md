@@ -1,4 +1,14 @@
-## Unreleased
+## v1.4.0
+
+MINOR: the catalog drops 13 models that Cloudflare retired and adds 27 current ones (#250). Chat Completions providers share one dispatch path.
+
+SemVer. New catalog entries and a new provider value (`deepseek`) are additive. The removed ids already failed upstream with HTTP 410, so removing them breaks nothing that worked. No binding, var, secret, or schema changes. The dependency bumps since v1.3.1 (#241, #242, #245, #247) ship in this release too.
+
+### Upgrade
+
+None for public-mode deploys, including play.skyphusion.org. Self-hosters who pinned a removed id (for example, a client that sends `@cf/meta/llama-3.2-3b-instruct` to compact) must pick a current id. `DEFAULT_COMPACT_MODEL` is now `@cf/google/gemma-4-26b-a4b-it`.
+
+After deploy, smoke one `POST /api/conversations/:id/compact` with no `model`. TTS now has two voices (Aura-2 English and Spanish) until third-party TTS lands.
 
 ### Catalog refresh against the live Cloudflare catalogs (2026-12-03)
 
