@@ -30,6 +30,7 @@ import {
   safeParseJson,
 } from "./shared";
 import { chatCostUsd } from "../pricing";
+import { recordFirstOutput } from "../funnel";
 import { controlPlaneChat, type ControlPlaneChatMessage } from "../control-plane";
 import type {
   ChatRequest,
@@ -1165,6 +1166,12 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
 
   if (!row) {
     return { id: 0, created_at: new Date().toISOString(), conversation_id: "" };
+  }
+
+  // prism#259: first finished output for this account, counted once. Only a row
+  // persisted as done, with something to show. Never throws; never fails the write.
+  if ((a.status ?? "done") === "done" && (a.output !== "" || a.output_artifact)) {
+    await recordFirstOutput(env, a.userEmail);
   }
 
   // For non-chat rows that didn't get an explicit conversation_id, backfill

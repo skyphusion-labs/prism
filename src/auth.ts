@@ -28,6 +28,7 @@ import {
   parseSessionCookie,
 } from "./session";
 import { checkRateLimit, resetRateLimit } from "./rate-limit";
+import { recordSignup } from "./funnel";
 
 export type AuthMode = "public" | "access";
 
@@ -162,6 +163,9 @@ export async function handleSignup(request: Request, env: Env): Promise<Response
   )
     .bind(id, username, usernameLc, passwordHash)
     .run();
+
+  // prism#259: counted only after the INSERT succeeded; a counter error never fails signup.
+  await recordSignup(env);
 
   const token = await createSession(env.DB, id);
   return json(
