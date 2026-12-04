@@ -9,8 +9,6 @@ name: catalog-drift
 # Secrets: CF_WORKERS_AI_READ_TOKEN (read-only Workers AI token), CLOUDFLARE_ACCOUNT_ID.
 # workflow_dispatch input dry_run=true prints the issue body and files nothing.
 on:
-  push:
-    branches: [issue-254-catalog-drift]
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
@@ -53,5 +51,5 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           flag=""
-          if [ "$DRY_RUN" = "true" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; then flag="--dry-run"; fi
+          if [ "$DRY_RUN" = "true" ]; then flag="--dry-run"; fi
           node scripts/catalog-drift.mjs --prism . --cp prism-control-plane $flag
