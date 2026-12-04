@@ -44,7 +44,11 @@ CREATE TABLE IF NOT EXISTS chats (
   -- turn_index is monotonically increasing within a conversation.
   -- For backward compat, legacy rows are backfilled as conversation_id='legacy-<id>', turn_index=0.
   conversation_id   TEXT,
-  turn_index        INTEGER
+  turn_index        INTEGER,
+  -- prism#258: estimated list-price cost of a chat turn, USD. NULL when unpriced
+  -- or not a done chat row (NULL is not 0). Display only. Existing databases get
+  -- it from migrations/0006_chat_cost.sql.
+  cost_usd          REAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_chats_conversation

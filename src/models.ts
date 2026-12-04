@@ -21,6 +21,8 @@
 //     stream parser handles it (Anthropic, xAI, OpenAI, Google, Workers AI
 //     are all covered)
 
+import { px, TIER_200K, TIER_512K, TIER_UNSTATED, type ModelPricing } from "./pricing";
+
 // "voice" = conversational/streaming STT (a live WebSocket session, not a
 // one-shot request like "stt"); handled out of /api/chat via /api/stt/stream.
 export type ModelType = "chat" | "image" | "tts" | "video" | "stt" | "music" | "voice";
@@ -77,6 +79,10 @@ export interface ModelEntry {
   // max_output_tokens }) for models that only ship that format (gpt-5.6-*,
   // gpt-5.5-pro). See src/providers/openai.ts.
   api?: "responses";
+  // prism#258: chat only. Integer micro-USD per 1M tokens, read from the model's
+  // Cloudflare page on pricing.priced_at. Absent = unpriced = cost_usd null.
+  // An ESTIMATE for display; see src/pricing.ts for its limits.
+  pricing?: ModelPricing;
 }
 
 export const MODELS: ModelEntry[] = [
@@ -93,31 +99,31 @@ export const MODELS: ModelEntry[] = [
   // the dotted CF form (anthropic/claude-opus-5.5), so they need binding: true
   // (the binding path passes the full CF id; the legacy path strips the prefix
   // and sends Anthropic's native name).
-  { id: "anthropic/claude-fable-5.2",                   label: "Claude Fable 5.2 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-opus-5.5",                    label: "Claude Opus 5.5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-sonnet-5.5",                  label: "Claude Sonnet 5.5 (Anthropic)",        group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-haiku-5.5",                   label: "Claude Haiku 5.5 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-fable-5",                     label: "Claude Fable 5 (Anthropic)",           group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-sonnet-5",                    label: "Claude Sonnet 5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
+  { id: "anthropic/claude-fable-5.2",                   label: "Claude Fable 5.2 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(8000000, 40000000) },
+  { id: "anthropic/claude-opus-5.5",                    label: "Claude Opus 5.5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(4000000, 20000000) },
+  { id: "anthropic/claude-sonnet-5.5",                  label: "Claude Sonnet 5.5 (Anthropic)",        group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(2000000, 10000000) },
+  { id: "anthropic/claude-haiku-5.5",                   label: "Claude Haiku 5.5 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(100000, 500000, TIER_UNSTATED) },
+  { id: "anthropic/claude-fable-5",                     label: "Claude Fable 5 (Anthropic)",           group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(10000000, 50000000) },
+  { id: "anthropic/claude-sonnet-5",                    label: "Claude Sonnet 5 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(2000000, 10000000) },
   // v0.170.0: Claude Opus 5 (near-Fable intelligence, lower price). New CF
   // Unified Billing onboarding; binding path required (legacy allowlist frozen).
-  { id: "anthropic/claude-opus-5",                      label: "Claude Opus 5 (Anthropic)",            group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true },
-  { id: "anthropic/claude-opus-4-8",                    label: "Claude Opus 4.8 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
-  { id: "anthropic/claude-opus-4-7",                    label: "Claude Opus 4.7 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
-  { id: "anthropic/claude-opus-4-6",                    label: "Claude Opus 4.6 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
-  { id: "anthropic/claude-sonnet-4-6",                  label: "Claude Sonnet 4.6 (Anthropic)",        group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
-  { id: "anthropic/claude-haiku-4-5",                   label: "Claude Haiku 4.5 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true },
+  { id: "anthropic/claude-opus-5",                      label: "Claude Opus 5 (Anthropic)",            group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, binding: true, pricing: px(5000000, 25000000) },
+  { id: "anthropic/claude-opus-4-8",                    label: "Claude Opus 4.8 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(5000000, 25000000) },
+  { id: "anthropic/claude-opus-4-7",                    label: "Claude Opus 4.7 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(5000000, 25000000) },
+  { id: "anthropic/claude-opus-4-6",                    label: "Claude Opus 4.6 (Anthropic)",          group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(5000000, 25000000) },
+  { id: "anthropic/claude-sonnet-4-6",                  label: "Claude Sonnet 4.6 (Anthropic)",        group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(3000000, 15000000) },
+  { id: "anthropic/claude-haiku-4-5",                   label: "Claude Haiku 4.5 (Anthropic)",         group: "Chat \u00b7 Anthropic", type: "chat", capabilities: ["vision"], provider: "anthropic", streaming: true, pricing: px(1000000, 5000000) },
 
   // xAI / Grok (Unified Billing via cf-aig-authorization, routed through AI Gateway)
   // v0.170.0: grok-4.5 re-added via env.AI.run binding (binding: true). CF docs
   // now list it on the Unified Billing catalog with working env.AI.run examples;
   // legacy gateway allowlist remains frozen for new ids.
   // 2026-12 refresh: grok-4.7 (Chat Completions on the CF catalog); binding path, as grok-4.5.
-  { id: "xai/grok-4.7",                                 label: "Grok 4.7 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true },
-  { id: "xai/grok-4.5",                                 label: "Grok 4.5 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true },
-  { id: "xai/grok-4.3",                                 label: "Grok 4.3 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true },
-  { id: "xai/grok-4.20-multi-agent-0309",               label: "Grok 4.20 Multi-Agent (xAI)",          group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true },
-  { id: "xai/grok-4.20-0309-reasoning",                 label: "Grok 4.20 Reasoning (xAI)",            group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true },
+  { id: "xai/grok-4.7",                                 label: "Grok 4.7 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true, pricing: px(2000000, 6000000, TIER_200K) },
+  { id: "xai/grok-4.5",                                 label: "Grok 4.5 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, binding: true, pricing: px(2000000, 6000000, TIER_200K) },
+  { id: "xai/grok-4.3",                                 label: "Grok 4.3 (xAI)",                       group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, pricing: px(1250000, 2500000) },
+  { id: "xai/grok-4.20-multi-agent-0309",               label: "Grok 4.20 Multi-Agent (xAI)",          group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, pricing: px(2000000, 6000000) },
+  { id: "xai/grok-4.20-0309-reasoning",                 label: "Grok 4.20 Reasoning (xAI)",            group: "Chat \u00b7 xAI",       type: "chat", capabilities: ["vision"], provider: "xai", streaming: true, pricing: px(2000000, 6000000) },
   // blocked (v0.169.0): xai/grok-build-0.1 is absent from the new CF Unified
   // Billing catalog, and the legacy AI Gateway allowlist is frozen (forwards
   // unknown ids keyless -> provider 401). Re-add when
@@ -128,24 +134,24 @@ export const MODELS: ModelEntry[] = [
   // AI (@cf/moonshotai/*). Chat Completions via env.AI.run; stream reuses the
   // OpenAI-compatible SSE path (callOpenAIStream). Vision claimed upstream;
   // multimodal-in through the proxy is unsmoked, so caps stay empty like OpenAI.
-  { id: "moonshotai/kimi-k3",                           label: "Kimi K3 (Moonshot, 1M ctx)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true },
-  { id: "moonshotai/kimi-k3.1-pro",                     label: "Kimi K3.1 Pro (Moonshot, 1M ctx)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true },
+  { id: "moonshotai/kimi-k3",                           label: "Kimi K3 (Moonshot, 1M ctx)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true, pricing: px(3000000, 15000000) },
+  { id: "moonshotai/kimi-k3.1-pro",                     label: "Kimi K3.1 Pro (Moonshot, 1M ctx)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "moonshotai", streaming: true, pricing: px(2000000, 10000000) },
   // 2026-12 refresh: more Chat Completions providers on OPENAI_COMPAT_CHAT_PROVIDERS.
   // Caps stay empty: multimodal-in through the proxy is unsmoked (K3 convention).
-  { id: "alibaba/qwen3.8-max",                          label: "Qwen 3.8 Max (Alibaba)",       group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "alibaba", streaming: true },
-  { id: "deepseek/deepseek-v4-pro",                     label: "DeepSeek V4 Pro (DeepSeek)",   group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "deepseek", streaming: true },
-  { id: "minimax/m3",                                   label: "MiniMax M3 (1M ctx)",          group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "minimax", streaming: true },
+  { id: "alibaba/qwen3.8-max",                          label: "Qwen 3.8 Max (Alibaba)",       group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "alibaba", streaming: true, pricing: px(2000000, 6000000) },
+  { id: "deepseek/deepseek-v4-pro",                     label: "DeepSeek V4 Pro (DeepSeek)",   group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "deepseek", streaming: true, pricing: px(1740000, 3480000) },
+  { id: "minimax/m3",                                   label: "MiniMax M3 (1M ctx)",          group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], provider: "minimax", streaming: true, pricing: px(300000, 1200000, TIER_512K) },
   // 2026-12 refresh: Workers AI replacements CF recommends for the models it retired on
   // 2026-11-20 (HTTP 410, error 5028): deepseek-v4.1-flash and glm-5.3 for
   // frontier needs, qwen3.8-27b (and gemma-4, below) for smaller needs.
-  { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",     label: "DeepSeek V4.1 Flash (1M ctx, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/zai-org/glm-5.3",                          label: "GLM-5.3 (Z.AI, agentic coding)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/thinkingmachines/inkling-2-small",         label: "Inkling 2 Small (Thinking Machines, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/openai/gpt-oss-120b",                      label: "GPT-OSS 120B (reasoning)",     group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/meta/llama-4-scout-17b-16e-instruct",      label: "Llama 4 Scout (MoE, vision)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/google/gemma-4-26b-a4b-it",                label: "Gemma 4 26B (vision)",         group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true },
+  { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",     label: "DeepSeek V4.1 Flash (1M ctx, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true, pricing: px(300000, 1200000) },
+  { id: "@cf/zai-org/glm-5.3",                          label: "GLM-5.3 (Z.AI, agentic coding)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true, pricing: px(1400000, 4400000) },
+  { id: "@cf/thinkingmachines/inkling-2-small",         label: "Inkling 2 Small (Thinking Machines, vision)", group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true, pricing: px(300000, 1000000) },
+  { id: "@cf/openai/gpt-oss-120b",                      label: "GPT-OSS 120B (reasoning)",     group: "Chat \u00b7 Frontier", type: "chat", capabilities: [], streaming: true, pricing: px(350000, 750000) },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct",      label: "Llama 4 Scout (MoE, vision)",  group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true, pricing: px(270000, 850000) },
+  { id: "@cf/google/gemma-4-26b-a4b-it",                label: "Gemma 4 26B (vision)",         group: "Chat \u00b7 Frontier", type: "chat", capabilities: ["vision"], streaming: true, pricing: px(100000, 300000) },
   // OpenAI open weights
-  { id: "@cf/openai/gpt-oss-20b",                       label: "GPT-OSS 20B",                  group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], streaming: true },
+  { id: "@cf/openai/gpt-oss-20b",                       label: "GPT-OSS 20B",                  group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], streaming: true, pricing: px(200000, 300000) },
   // OpenAI proxied via AI Gateway unified billing (v0.21.0; streaming added
   // v0.21.1). Routed through env.AI.run("openai/<model>", { messages }) on the
   // generic chat path; extractOutput handles both the chat-completions
@@ -155,50 +161,50 @@ export const MODELS: ModelEntry[] = [
   // against gpt-5.5 in v0.21.1, including token-usage on the final frame.
   // capabilities is empty: multimodal-in through the proxied binding is
   // unverified, so the attach affordance stays off.
-  { id: "openai/gpt-5.5",                               label: "GPT-5.5 (OpenAI)",          group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-5.5",                               label: "GPT-5.5 (OpenAI)",          group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(5000000, 30000000) },
   // 2026-12 refresh: GPT-6 generation. The CF pages list Chat Completions and Responses,
   // so the default Chat Completions path applies (no api flag).
-  { id: "openai/gpt-6.2-astra",                         label: "GPT-6.2 Astra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
-  { id: "openai/gpt-6.2-sol",                           label: "GPT-6.2 Sol (OpenAI)",      group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
-  { id: "openai/gpt-6.1-terra",                         label: "GPT-6.1 Terra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
-  { id: "openai/gpt-6-luna",                            label: "GPT-6 Luna (OpenAI)",       group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-6.2-astra",                         label: "GPT-6.2 Astra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(8000000, 40000000, TIER_UNSTATED) },
+  { id: "openai/gpt-6.2-sol",                           label: "GPT-6.2 Sol (OpenAI)",      group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(2000000, 10000000, TIER_UNSTATED) },
+  { id: "openai/gpt-6.1-terra",                         label: "GPT-6.1 Terra (OpenAI)",    group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(1000000, 5000000, TIER_UNSTATED) },
+  { id: "openai/gpt-6-luna",                            label: "GPT-6 Luna (OpenAI)",       group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(100000, 500000, TIER_UNSTATED) },
   // v0.173.0: Responses API only (not Chat Completions). Flagged api:"responses".
-  { id: "openai/gpt-5.5-pro",                           label: "GPT-5.5 Pro (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
-  { id: "openai/gpt-5.6-sol",                           label: "GPT-5.6 Sol (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
-  { id: "openai/gpt-5.6-terra",                         label: "GPT-5.6 Terra (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
-  { id: "openai/gpt-5.6-luna",                          label: "GPT-5.6 Luna (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses" },
-  { id: "openai/gpt-5.4",                               label: "GPT-5.4 (OpenAI)",          group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
-  { id: "openai/gpt-5.4-mini",                          label: "GPT-5.4 mini (OpenAI)",     group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true },
-  { id: "openai/o4-mini",                               label: "o4-mini (OpenAI, reasoning)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true },
+  { id: "openai/gpt-5.5-pro",                           label: "GPT-5.5 Pro (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses", pricing: px(30000000, 180000000) },
+  { id: "openai/gpt-5.6-sol",                           label: "GPT-5.6 Sol (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses", pricing: px(5000000, 30000000, TIER_UNSTATED) },
+  { id: "openai/gpt-5.6-terra",                         label: "GPT-5.6 Terra (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses", pricing: px(2000000, 12000000, TIER_UNSTATED) },
+  { id: "openai/gpt-5.6-luna",                          label: "GPT-5.6 Luna (OpenAI, Responses)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, api: "responses", pricing: px(200000, 1200000, TIER_UNSTATED) },
+  { id: "openai/gpt-5.4",                               label: "GPT-5.4 (OpenAI)",          group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(2500000, 15000000) },
+  { id: "openai/gpt-5.4-mini",                          label: "GPT-5.4 mini (OpenAI)",     group: "Chat \u00b7 OpenAI",   type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(750000, 4500000) },
+  { id: "openai/o4-mini",                               label: "o4-mini (OpenAI, reasoning)", group: "Chat \u00b7 OpenAI", type: "chat", capabilities: [], provider: "openai", streaming: true, pricing: px(1100000, 4400000) },
   // Meta
-  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",     label: "Llama 3.3 70B (fp8)",          group: "Chat \u00b7 Meta",     type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/meta/llama-3.2-11b-vision-instruct",       label: "Llama 3.2 11B (vision)",       group: "Chat \u00b7 Meta",     type: "chat", capabilities: ["vision"], streaming: true },
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",     label: "Llama 3.3 70B (fp8)",          group: "Chat \u00b7 Meta",     type: "chat", capabilities: [], streaming: true, pricing: px(293000, 2253000) },
+  { id: "@cf/meta/llama-3.2-11b-vision-instruct",       label: "Llama 3.2 11B (vision)",       group: "Chat \u00b7 Meta",     type: "chat", capabilities: ["vision"], streaming: true, pricing: px(48500, 676000) },
   // Qwen
-  { id: "@cf/qwen/qwen2.5-coder-32b-instruct",          label: "Qwen2.5 Coder 32B",            group: "Chat \u00b7 Qwen",     type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/qwen/qwen3.8-27b",                         label: "Qwen 3.8 27B (vision)",        group: "Chat \u00b7 Qwen",     type: "chat", capabilities: ["vision"], streaming: true },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct",          label: "Qwen2.5 Coder 32B",            group: "Chat \u00b7 Qwen",     type: "chat", capabilities: [], streaming: true, pricing: px(660000, 1000000) },
+  { id: "@cf/qwen/qwen3.8-27b",                         label: "Qwen 3.8 27B (vision)",        group: "Chat \u00b7 Qwen",     type: "chat", capabilities: ["vision"], streaming: true, pricing: px(450000, 3200000) },
   // Other
-  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", label: "Mistral Small 3.1 (vision)",   group: "Chat \u00b7 Other",    type: "chat", capabilities: ["vision"], streaming: true },
-  { id: "@cf/zai-org/glm-4.7-flash",                    label: "GLM-4.7 Flash (Z.AI, 100+ lang)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
-  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it",     label: "SEA-LION v4 27B (SE Asian langs)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", label: "Mistral Small 3.1 (vision)",   group: "Chat \u00b7 Other",    type: "chat", capabilities: ["vision"], streaming: true, pricing: px(351000, 555000) },
+  { id: "@cf/zai-org/glm-4.7-flash",                    label: "GLM-4.7 Flash (Z.AI, 100+ lang)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true, pricing: px(60500, 400000) },
+  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it",     label: "SEA-LION v4 27B (SE Asian langs)", group: "Chat \u00b7 Other", type: "chat", capabilities: [], streaming: true, pricing: px(351000, 555000) },
   // Gemini proxied via Unified Billing (v0.21.3; streaming v0.21.4). NOT
   // OpenAI-shaped: native contents/candidates format, transformed by
   // src/providers/google.ts. Streaming via callGeminiStream +
   // interpretGeminiSSEFrame, with a dual-mode delta reconciler (handles
   // incremental or cumulative chunks). Text-only (multimodal vision deferred).
-  { id: "google/gemini-3.1-pro",                        label: "Gemini 3.1 Pro (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
-  { id: "google/gemini-3.5-flash",                      label: "Gemini 3.5 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-3.1-pro",                        label: "Gemini 3.1 Pro (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(2000000, 12000000, TIER_200K) },
+  { id: "google/gemini-3.5-flash",                      label: "Gemini 3.5 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(1500000, 9000000) },
   // v0.170.0: newer Flash tier; same Generate Content / google dispatcher path.
-  { id: "google/gemini-3.6-flash",                      label: "Gemini 3.6 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-3.6-flash",                      label: "Gemini 3.6 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(1500000, 7500000) },
   // 2026-12 refresh: same native contents/candidates shape as 3.6 (verified on the CF
   // model pages), so the google dispatcher covers them.
-  { id: "google/gemini-3.8-flash",                      label: "Gemini 3.8 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
-  { id: "google/gemini-4-argon",                        label: "Gemini 4 Argon (Google, frontier)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
-  { id: "google/gemini-4-carbon",                       label: "Gemini 4 Carbon (Google, reasoning)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
-  { id: "google/gemini-4-neon",                         label: "Gemini 4 Neon (Google)",    group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true },
-  { id: "google/gemini-4-hydrogen",                     label: "Gemini 4 Hydrogen (Google, fast)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true },
+  { id: "google/gemini-3.8-flash",                      label: "Gemini 3.8 Flash (Google)", group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(750000, 3750000) },
+  { id: "google/gemini-4-argon",                        label: "Gemini 4 Argon (Google, frontier)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(4000000, 20000000) },
+  { id: "google/gemini-4-carbon",                       label: "Gemini 4 Carbon (Google, reasoning)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(4000000, 20000000) },
+  { id: "google/gemini-4-neon",                         label: "Gemini 4 Neon (Google)",    group: "Chat \u00b7 Google",   type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(3000000, 15000000) },
+  { id: "google/gemini-4-hydrogen",                     label: "Gemini 4 Hydrogen (Google, fast)", group: "Chat \u00b7 Google", type: "chat", capabilities: [], provider: "google", streaming: true, pricing: px(1500000, 7500000) },
   // @cf/google/gemma-3-12b-it removed v0.165.0: marked Deprecated on the
   // Workers AI model list; gemma-4-26b-a4b-it (above) is the current Gemma.
-  { id: "@cf/ibm-granite/granite-4.0-h-micro",          label: "Granite 4.0 Micro (IBM)",      group: "Chat \u00b7 Other",    type: "chat", capabilities: [], streaming: true },
+  { id: "@cf/ibm-granite/granite-4.0-h-micro",          label: "Granite 4.0 Micro (IBM)",      group: "Chat \u00b7 Other",    type: "chat", capabilities: [], streaming: true, pricing: px(17000, 112000) },
   // @hf/nousresearch/hermes-2-pro-mistral-7b removed v0.165.0: marked
   // Deprecated (and Beta) on the Workers AI model list.
 
