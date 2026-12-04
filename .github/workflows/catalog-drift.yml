@@ -1,0 +1,55 @@
+name: catalog-drift
+
+# prism#254 / #255: the catalog once carried 13 retired ids for 13 days unnoticed. This job
+# reads every model id in src/models.ts and in prism-control-plane (src/catalog.ts,
+# src/aig-models.ts, src/nonchat-upstream.ts) and opens, updates or closes ONE issue.
+#   - @cf/ ids   : must be in GET /accounts/{id}/ai/models/search (read-only token).
+#   - third-party: the Cloudflare model page must exist (deprecated/removed redirect away).
+# A page check that fails is reported as "could not check", never as passing.
+# Secrets: CF_WORKERS_AI_READ_TOKEN (read-only Workers AI token), CLOUDFLARE_ACCOUNT_ID.
+# workflow_dispatch input dry_run=true prints the issue body and files nothing.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the issue body instead of filing it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: catalog-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: skyphusion-labs/prism-control-plane
+          path: prism-control-plane
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - name: Check catalogs for drift
+        env:
+          CF_WORKERS_AI_READ_TOKEN: ${{ secrets.CF_WORKERS_AI_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          flag=""
+          if [ "$DRY_RUN" = "true" ]; then flag="--dry-run"; fi
+          node scripts/catalog-drift.mjs --prism . --cp prism-control-plane $flag
