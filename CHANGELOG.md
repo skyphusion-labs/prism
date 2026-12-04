@@ -1,3 +1,45 @@
+## v1.5.0
+
+MINOR: each chat turn stores and returns an estimated cost, and the instance keeps first-party funnel counts in D1 (#258, #259). Part of PRISM-E1 Sprint 1 (#251).
+
+SemVer. `cost_usd` is a new field on chat responses and on the stream `done` event; clients that ignore unknown fields are not affected. Two schema additions, no binding, var or secret changes.
+
+### Upgrade
+
+CI applies both migrations before it deploys, so play.skyphusion.org needs no manual step. A self-hoster who deploys by hand MUST apply the migrations BEFORE the new Worker. The Worker writes `cost_usd` on every chat insert, so a Worker deployed ahead of the column fails every chat write.
+
+```sh
+npx wrangler d1 migrations apply skyphusion-llm --remote
+```
+
+That applies:
+
+```sql
+-- migrations/0006_chat_cost.sql
+ALTER TABLE chats ADD COLUMN cost_usd REAL;
+
+-- migrations/0007_funnel_counters.sql
+ALTER TABLE users ADD COLUMN first_output_at TEXT;
+CREATE TABLE IF NOT EXISTS funnel_daily (
+  day           TEXT PRIMARY KEY,
+  signups       INTEGER NOT NULL DEFAULT 0,
+  first_outputs INTEGER NOT NULL DEFAULT 0,
+  ttfo_lt_1m    INTEGER NOT NULL DEFAULT 0,
+  ttfo_1_5m     INTEGER NOT NULL DEFAULT 0,
+  ttfo_5_30m    INTEGER NOT NULL DEFAULT 0,
+  ttfo_30m_24h  INTEGER NOT NULL DEFAULT 0,
+  ttfo_ge_24h   INTEGER NOT NULL DEFAULT 0
+);
+```
+
+### Cost per chat turn (#258)
+
+Chat catalog entries carry list prices, read from each model's Cloudflare page on 2026-12-04. Each finished chat turn stores `chats.cost_usd` and returns it. It is an estimate for display, never a charge. Null means unknown, not zero. On the control-plane path the value is the plane's own charge from `prism-usage-micro-usd`. Limits are in `docs/cost-estimate.md`: base price tier only, cached input not discounted, Gemini thinking tokens not counted.
+
+### Funnel counters (#259)
+
+Signups, first outputs and time to first output, counted in D1 with no third-party telemetry. `funnel_daily` holds daily totals with no identity. `users.first_output_at` is per account and is deleted with the account; the privacy notice lists it. There is no HTTP route. The operator reads the numbers with the `wrangler d1 execute` queries in `docs/funnel-metrics.md`. Counts include bots until the signup bot check lands.
+
 ## v1.4.1
 
 PATCH: ships the v1.4.0 catalog refresh, whose deploy failed. `wrangler.example.toml` no longer binds the retired `skyphusion-search` Worker (#277).
