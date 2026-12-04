@@ -285,7 +285,11 @@ CREATE TABLE IF NOT EXISTS users (
   username_lc   TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   email         TEXT,
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  -- prism#259: when this account first got a finished output. Per-account, so it
+  -- lives on this row and account deletion removes it. Set once. Existing
+  -- databases get it from migrations/0007_funnel_counters.sql.
+  first_output_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -308,6 +312,23 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
 -- the code. The prune filters window_start; index it, exactly as
 -- idx_csp_reports_received does for the other prune-on-write table.
 CREATE INDEX IF NOT EXISTS idx_auth_attempts_window ON auth_attempts(window_start);
+
+-- ---------- Funnel counters (prism#259) ----------
+--
+-- Durable daily aggregates for the signup-to-first-output baseline. One row per
+-- UTC day. NO account id, IP, user agent, model id, conversation id or text, so
+-- it survives account deletion because it names no one. Counts include bots
+-- until the signup bot check lands. See docs/funnel-metrics.md.
+CREATE TABLE IF NOT EXISTS funnel_daily (
+  day           TEXT PRIMARY KEY,
+  signups       INTEGER NOT NULL DEFAULT 0,
+  first_outputs INTEGER NOT NULL DEFAULT 0,
+  ttfo_lt_1m    INTEGER NOT NULL DEFAULT 0,
+  ttfo_1_5m     INTEGER NOT NULL DEFAULT 0,
+  ttfo_5_30m    INTEGER NOT NULL DEFAULT 0,
+  ttfo_30m_24h  INTEGER NOT NULL DEFAULT 0,
+  ttfo_ge_24h   INTEGER NOT NULL DEFAULT 0
+);
 -- 0004: CSP violation collector (fleet-chezmoi#1646).
 --
 -- Two tables, and the split is the point. `csp_report_buckets` is a rate-limit

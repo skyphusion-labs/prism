@@ -12,6 +12,7 @@ import { aiRun, type AiContext } from "../ai-binding";
 import { requireGatewayCredentials } from "../gateway-credentials";
 import { buildGenParams } from "../longrun-params";
 import { unzip } from "../zip";
+import { recordFirstOutput } from "../funnel";
 import { r2Put, r2KeyToDataUri, r2DeleteSafe } from "./shared";
 import type { OutputArtifact } from "./shared";
 import {
@@ -285,6 +286,8 @@ export class LongRunWorkflow extends WorkflowEntrypoint<Env, LongRunParams> {
           )
             .bind(JSON.stringify(outputArtifact), latency, rowId)
             .run();
+          // prism#259: a finished video or music row is a first output too. Never throws.
+          await recordFirstOutput(this.env, userEmail);
         }
       );
     } catch (err) {

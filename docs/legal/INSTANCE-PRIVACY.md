@@ -43,6 +43,13 @@ lose it, we have no way to email you a reset.
 - **Your control-plane client key, if you enter one:** the `pcp_` key that switches chat onto the
   Skyphusion-operated metered route (see "Metered chat through play-proxy" below). You only have one if
   Skyphusion Labs issued it to you.
+- **When you first got an output:** one timestamp on your account record, set the first time a model
+  gives you a finished result. It lets the operator measure how long a new account takes to get its first
+  result. It is part of your account record, so deleting your account deletes it.
+- **Anonymous daily counts:** the instance keeps one row per day with how many accounts were created, how
+  many got a first result, and how long that took in coarse buckets. The row has no account id, username,
+  IP address, model, or content, so it cannot be tied back to you and is not removed when you delete your
+  account. There is no third-party analytics in the path.
 - **Operational records** mechanically required to run the service: request and job state, and
   abuse-control counters (see "Abuse controls" below).
 
