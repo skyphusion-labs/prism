@@ -247,7 +247,7 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 
 **Web search (v0.17.0):** opt-in retrieval source that queries the `skyphusion-search` Worker (service binding `SEARCH`) and Wikipedia (reference and lore) in parallel. Snippets folded into the system prompt the same way RAG chunks are. Per-turn toggle. Without the `SEARCH` binding that source reports absent; Wikipedia needs no setup. See [Web search](#web-search) below.
 
-**Streaming (v0.13.0+):** `POST /api/chat/stream` returns SSE for any chat model flagged `streaming: true` in the catalog. Token deltas surface as `{ type: "delta", text: "..." }` events, terminal completion as `{ type: "done", ... }` with token counts and conversation IDs. Client disconnect aborts the upstream model call immediately.
+**Streaming (v0.13.0+):** `POST /api/chat/stream` returns SSE for any chat model flagged `streaming: true` in the catalog. Token deltas surface as `{ type: "delta", text: "..." }` events, terminal completion as `{ type: "done", ... }` with token counts, an estimated `cost_usd` (null when unknown; see [docs/cost-estimate.md](docs/cost-estimate.md)) and conversation IDs. Client disconnect aborts the upstream model call immediately.
 
 **Multi-turn conversations:** `conversation_id` plus `turn_index` on chat rows. Continuing a conversation pulls prior completed chat turns and assembles them for the next call. Mixed-model conversations allowed (start with Llama, continue with Claude). Text-only on continuation; prior images, audio, and video are not re-sent.
 
@@ -1007,7 +1007,7 @@ Wire format:
 ```
 data: {"type":"delta","text":"..."}
 data: {"type":"done","row_id":N,"latency_ms":N,"tokens_in":N|null,
-       "tokens_out":N|null,"conversation_id":"...","turn_index":N}
+       "tokens_out":N|null,"cost_usd":N|null,"conversation_id":"...","turn_index":N}
 ```
 
 Or, on error:

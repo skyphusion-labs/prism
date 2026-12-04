@@ -29,6 +29,7 @@ import {
   resolveAttachmentKeys,
   safeParseJson,
 } from "./shared";
+import { chatCostUsd } from "../pricing";
 import { controlPlaneChat, type ControlPlaneChatMessage } from "../control-plane";
 import type {
   ChatRequest,
@@ -397,6 +398,9 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
   const start = Date.now();
   let result: unknown;
   let logId: string | null = null;
+  // prism#258: on the control-plane path this is the plane's own charge; on every
+  // other path it is the catalog estimate, computed after the call.
+  let planeCostUsd: number | null = null;
   try {
     if (backend.kind === "control_plane") {
       // Control plane: OpenAI-compatible messages (string content only for v1).
@@ -437,6 +441,7 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
         },
       };
       logId = cpResult.requestId;
+      planeCostUsd = cpResult.costUsd;
     } else if (!aiCtx) {
       return json({ error: "AI gateway context missing" }, { status: 500 });
     } else if (model.provider === "anthropic") {
@@ -484,6 +489,8 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
   const latency = Date.now() - start;
   const output = extractOutput(result);
   const usage = extractUsage(result);
+  // Control plane: the plane's charge or null, never the playground list price.
+  const costUsd = backend.kind === "control_plane" ? planeCostUsd : chatCostUsd(model.pricing, usage.in_, usage.out_);
 
   const row = await persistChat(env, {
     userEmail,
@@ -496,6 +503,7 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
     attachments: persistedAtt,
     tokens_in: usage.in_,
     tokens_out: usage.out_,
+    cost_usd: costUsd,
     latency_ms: latency,
     ai_gateway_log_id: logId,
     retrieved_context: allRetrieved.length ? allRetrieved : null,
@@ -512,6 +520,7 @@ export async function runChat(request: Request, env: Env, model: ModelEntry, bod
     output,
     tokens_in: usage.in_,
     tokens_out: usage.out_,
+    cost_usd: costUsd,
     latency_ms: latency,
     ai_gateway_log_id: logId,
     transcripts: extraText,
@@ -1098,6 +1107,8 @@ export interface PersistArgs {
   attachments: PersistedAttachment[];
   tokens_in: number | null;
   tokens_out: number | null;
+  /** prism#258: chat only; stored null for any other type or a non-done row. */
+  cost_usd?: number | null;
   latency_ms: number;
   ai_gateway_log_id: string | null;
   status?: "pending" | "done" | "failed";
@@ -1117,6 +1128,12 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
   // sidebar as single-turn entries.
   const convId = a.conversation_id ?? null;
   const turnIdx = a.turn_index ?? null;
+  // Null is not zero: only a finished chat row with a finite non-negative cost carries one.
+  const costUsd =
+    a.model_type === "chat" && (a.status ?? "done") === "done" &&
+    typeof a.cost_usd === "number" && Number.isFinite(a.cost_usd) && a.cost_usd >= 0
+      ? a.cost_usd
+      : null;
 
   const row = await env.DB.prepare(
     `INSERT INTO chats
@@ -1124,8 +1141,8 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
         output_artifact, attachments,
         tokens_in, tokens_out, latency_ms, ai_gateway_log_id,
         status, job_id, job_provider, job_error, job_started_at,
-        retrieved_context, conversation_id, turn_index, project_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        retrieved_context, conversation_id, turn_index, project_id, cost_usd)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING id, created_at`
   )
     .bind(
@@ -1141,7 +1158,8 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
       a.retrieved_context && a.retrieved_context.length ? JSON.stringify(a.retrieved_context) : null,
       convId,
       turnIdx,
-      a.project_id ?? null
+      a.project_id ?? null,
+      costUsd
     )
     .first<{ id: number; created_at: string }>();
 
@@ -1176,7 +1194,7 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
 // Wire format on the response body (text/event-stream):
 //   data: {"type":"delta","text":"..."}
 //   data: {"type":"done","row_id":N,"latency_ms":N,"tokens_in":N|null,
-//          "tokens_out":N|null,"conversation_id":"...","turn_index":N}
+//          "tokens_out":N|null,"cost_usd":N|null,"conversation_id":"...","turn_index":N}
 //   data: {"type":"error","message":"..."}
 //
 // Anthropic's native SSE event types (message_start, content_block_delta,
@@ -1211,6 +1229,7 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
       turn_index?: number;
       tokens_in?: number;
       tokens_out?: number;
+      cost_usd?: number | null;
       latency_ms?: number;
     };
     const text = payload.output || "";
@@ -1229,6 +1248,7 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
               turn_index: payload.turn_index,
               tokens_in: payload.tokens_in,
               tokens_out: payload.tokens_out,
+              cost_usd: payload.cost_usd ?? null,
               latency_ms: payload.latency_ms,
               output: text,
             })}\n\n`,
@@ -1460,6 +1480,7 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
       }
 
       const latency = Date.now() - start;
+      const costUsd = chatCostUsd(model.pricing, usageIn, usageOut);
 
       // Persist as a single row. retrieved_context is saved on the row so
       // the History/Conversation views render citations the same way runChat
@@ -1478,6 +1499,7 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
         attachments: persistedAtt,
         tokens_in: usageIn,
         tokens_out: usageOut,
+        cost_usd: costUsd,
         latency_ms: latency,
         ai_gateway_log_id: null,
         retrieved_context: allRetrieved.length ? allRetrieved : null,
@@ -1492,6 +1514,7 @@ export async function runChatStream(request: Request, env: Env, model: ModelEntr
         latency_ms: latency,
         tokens_in: usageIn,
         tokens_out: usageOut,
+        cost_usd: costUsd,
         conversation_id: conversationId,
         turn_index: turnIndex,
         web_search_error: body.use_web_search ? webSearchError : undefined,

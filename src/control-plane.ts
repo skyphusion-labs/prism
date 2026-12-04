@@ -7,6 +7,7 @@
 // Contract: skyphusion-labs/prism-control-plane docs/CONTRACT.md
 
 import type { Env } from "./env";
+import { planeCostUsd } from "./pricing";
 import type { UserPrefsJson } from "./user-prefs";
 
 export const DEFAULT_CONTROL_PLANE_URL = "https://play-proxy.skyphusion.org";
@@ -107,6 +108,11 @@ export interface ControlPlaneChatResult {
   model: string;
   usage: { prompt_tokens: number | null; completion_tokens: number | null };
   requestId: string | null;
+  /**
+   * What the plane charged, USD, from prism-usage-micro-usd when prism-metered is
+   * true. Null otherwise (prism#258). Never a catalog price.
+   */
+  costUsd: number | null;
   raw: unknown;
 }
 
@@ -189,6 +195,7 @@ export async function controlPlaneChat(
       completion_tokens: intOrNull(usageRaw?.completion_tokens ?? usageRaw?.output_tokens),
     },
     requestId,
+    costUsd: planeCostUsd(res.headers),
     raw: body,
   };
 }

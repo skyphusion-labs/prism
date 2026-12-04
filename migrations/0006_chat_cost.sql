@@ -1,0 +1,22 @@
+-- 0006: estimated cost per chat row (prism#258, Part of prism#251 Sprint 1).
+--
+-- WHY THIS IS A NUMBERED FILE IN migrations/: CI applies only migrations/ before
+-- `wrangler deploy` (wrangler d1 migrations apply skyphusion-llm --remote). The
+-- Worker now binds cost_usd in INSERT INTO chats. If this column shipped only as
+-- a legacy migrate-v*.sql file, the deployed Worker would write to a column the
+-- table does not have and every chat would fail to persist after the tokens were
+-- spent. schema.sql carries the same column for fresh databases.
+--
+-- cost_usd is the ESTIMATED USD cost of one chat turn at the model's published
+-- list rate (or, on the control-plane path, the plane's own charge). Display
+-- only: it is never an input to a limit or a charge. REAL, nullable, NO default:
+-- NULL means unknown (unpriced model, missing token count, non-chat or failed
+-- row). NULL is not 0; 0 means a real zero rate. Existing rows stay NULL.
+--
+-- Not idempotent (SQLite has no ADD COLUMN IF NOT EXISTS); wrangler records the
+-- file in d1_migrations and applies it once.
+--
+-- Apply to an existing database with:
+--   npx wrangler d1 migrations apply skyphusion-llm --remote
+
+ALTER TABLE chats ADD COLUMN cost_usd REAL;
