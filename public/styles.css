@@ -1759,6 +1759,7 @@ body::before {
 .conv-compact-btn:hover { border-color: var(--accent); color: var(--fg); }
 .conv-compact-btn:disabled { opacity: 0.5; cursor: wait; }
 .conv-uncompact-btn { border-style: dashed; }
+#conv-cost { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 #output-meta { font-size: 0.75rem; margin-left: auto; }
 .transcript { max-width: 820px; margin: 0 auto; padding: 0.75rem 1.25rem 1.5rem; }
 

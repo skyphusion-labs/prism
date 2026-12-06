@@ -192,6 +192,7 @@ const userInput         = $("#user-input");
 const runBtn            = $("#run");
 const transcriptEl      = $("#transcript");
 const convTitleEl       = $("#conv-title");
+const convCostEl        = $("#conv-cost");
 const convCompactBadge  = $("#conv-compact-badge");
 const convCompactBtn    = $("#conv-compact-btn");
 const convUncompactBtn  = $("#conv-uncompact-btn");
@@ -328,11 +329,32 @@ function fmtBytes(n) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const costFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 6,
+});
+
+function turnCostMicroUsd(turn) {
+  if (turn.status !== "done" || !["chat", "image", "video", "music", "tts"].includes(turn.model_type)) return null;
+  if (typeof turn.cost_usd !== "number" || turn.cost_usd < 0) return null;
+  const microUsd = Math.round(turn.cost_usd * 1_000_000);
+  return Number.isSafeInteger(microUsd) ? microUsd : null;
+}
+
+function formatMicroUsd(microUsd) {
+  return costFormat.format(microUsd / 1_000_000);
+}
+
 function fmtMeta(chat) {
   const parts = [];
   if (chat.tokens_in  != null) parts.push(`in: ${chat.tokens_in}`);
   if (chat.tokens_out != null) parts.push(`out: ${chat.tokens_out}`);
   if (chat.latency_ms != null) parts.push(`${chat.latency_ms}ms`);
+  if (chat.model_type === "chat" && chat.status === "done") {
+    const cost = turnCostMicroUsd(chat);
+    parts.push(cost === null ? "price unknown" : `estimated cost: ${formatMicroUsd(cost)}`);
+  }
   return parts.join(" \u00b7 ");
 }
 
@@ -1215,6 +1237,29 @@ function newChat() {
   userInput.focus();
 }
 
+function updateConvCost() {
+  let total = 0;
+  let known = 0;
+  let unknown = 0;
+  for (const turn of state.currentTurns) {
+    if (turn.model_type !== "chat" || turn.status !== "done") continue;
+    const cost = turnCostMicroUsd(turn);
+    if (cost === null) unknown++;
+    else {
+      total += cost;
+      known++;
+    }
+  }
+
+  convCostEl.hidden = known === 0 && unknown === 0;
+  if (known === 0) {
+    convCostEl.textContent = unknown ? "conversation cost: unknown" : "";
+    return;
+  }
+  const label = unknown ? "known cost estimate" : "conversation cost estimate";
+  convCostEl.textContent = `${label}: ${formatMicroUsd(total)}`;
+}
+
 function updateConvTitle() {
   if (!state.currentConversationId || state.currentTurns.length === 0) {
     convTitleEl.textContent = "new conversation";
@@ -1301,6 +1346,7 @@ if (convUncompactBtn) {
 // ---------- Transcript rendering ----------
 
 function renderTranscript(turns) {
+  updateConvCost();
   if (!turns || turns.length === 0) {
     transcriptEl.innerHTML = "";
     transcriptEl.classList.add("empty");
