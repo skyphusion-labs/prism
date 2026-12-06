@@ -85,6 +85,38 @@ export function costMicroUsd(
   return Number(micro);
 }
 
+export interface MediaPricing {
+  unit: "output" | "second" | "character";
+  micro_usd_per_unit: number;
+  priced_at: string;
+}
+
+export function mediaPrice(unit: MediaPricing["unit"], microUsd: number): MediaPricing {
+  return { unit, micro_usd_per_unit: microUsd, priced_at: "2026-12-06" };
+}
+
+/** A display estimate for one successful invocation. Rates match the dispatched request shape. */
+export function mediaCostUsd(pricing: MediaPricing | undefined, input?: number | string): number | null {
+  if (!pricing || !Number.isSafeInteger(pricing.micro_usd_per_unit) || pricing.micro_usd_per_unit < 0) {
+    return null;
+  }
+  let units: number;
+  if (pricing.unit === "output") {
+    units = 1;
+  } else if (pricing.unit === "character" && typeof input === "string") {
+    units = Array.from(input).length;
+  } else if (pricing.unit === "second") {
+    units = typeof input === "number" ? input
+      : typeof input === "string" && /^\d+s$/.test(input) ? Number(input.slice(0, -1)) : NaN;
+  } else {
+    return null;
+  }
+  const microUsd = units * pricing.micro_usd_per_unit;
+  return Number.isSafeInteger(microUsd) && Number.isSafeInteger(units) && units > 0
+    ? microToUsd(microUsd)
+    : null;
+}
+
 /** Integer micro-USD to USD: one division, so the value prints as a clean 6-decimal figure. */
 export function microToUsd(micro: number): number {
   return micro / 1_000_000;

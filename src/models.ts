@@ -21,7 +21,7 @@
 //     stream parser handles it (Anthropic, xAI, OpenAI, Google, Workers AI
 //     are all covered)
 
-import { px, TIER_200K, TIER_512K, TIER_UNSTATED, type ModelPricing } from "./pricing";
+import { mediaPrice, type MediaPricing, px, TIER_200K, TIER_512K, TIER_UNSTATED, type ModelPricing } from "./pricing";
 
 // "voice" = conversational/streaming STT (a live WebSocket session, not a
 // one-shot request like "stt"); handled out of /api/chat via /api/stt/stream.
@@ -83,6 +83,7 @@ export interface ModelEntry {
   // Cloudflare page on pricing.priced_at. Absent = unpriced = cost_usd null.
   // An ESTIMATE for display; see src/pricing.ts for its limits.
   pricing?: ModelPricing;
+  mediaPricing?: MediaPricing;
 }
 
 export const MODELS: ModelEntry[] = [
@@ -229,23 +230,23 @@ export const MODELS: ModelEntry[] = [
   // recraftv4 is opaque and art-directed. Strong text rendering; returns webp.
   // buildProxiedImageParams sends bare { prompt } (v0.174.1+); V4/V4.1 reject
   // legacy style enums and V4.1 Pro rejects 1024x1024.
-  { id: "recraft/recraftv4",                            label: "Recraft V4 (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
+  { id: "recraft/recraftv4",                            label: "Recraft V4 (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft", mediaPricing: mediaPrice("output", 40_000) },
   // v0.172.0: standard-res V4.1 (pro is 2048px+); same recraft dispatcher.
-  { id: "recraft/recraftv4-1",                          label: "Recraft V4.1 (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
-  { id: "recraft/recraftv4-1-pro",                      label: "Recraft V4.1 Pro (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
+  { id: "recraft/recraftv4-1",                          label: "Recraft V4.1 (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft", mediaPricing: mediaPrice("output", 35_000) },
+  { id: "recraft/recraftv4-1-pro",                      label: "Recraft V4.1 Pro (art-directed, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft", mediaPricing: mediaPrice("output", 210_000) },
   // 2026-12 refresh: fast/cheap V4.1 raster; bare { prompt }, recraft path.
   { id: "recraft/recraftv4-1-flash",                    label: "Recraft V4.1 Flash (fast, opaque)", group: "Image Gen", type: "image", capabilities: [], provider: "recraft" },
   // v0.171.0: xAI / ByteDance image via buildProxiedImageParams +
   // extractProxiedImageAsset. Seedream: result.images[]; Grok Imagine:
   // b64_json (ZDR) or URL, normalized by extractProxiedImageAsset.
-  { id: "xai/grok-imagine-image",                       label: "Grok Imagine Image (xAI)",     group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
+  { id: "xai/grok-imagine-image",                       label: "Grok Imagine Image (xAI)",     group: "Image Gen", type: "image", capabilities: [], provider: "xai", mediaPricing: mediaPrice("output", 20_000) },
   // v0.172.0: higher-fidelity Grok Imagine sibling; same xai image path.
-  { id: "xai/grok-imagine-image-quality",               label: "Grok Imagine Image Quality (xAI)", group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
+  { id: "xai/grok-imagine-image-quality",               label: "Grok Imagine Image Quality (xAI)", group: "Image Gen", type: "image", capabilities: [], provider: "xai", mediaPricing: mediaPrice("output", 50_000) },
   // 2026-12 refresh: accepts response_format b64_json, as its siblings; xai image path.
   { id: "xai/grok-imagine-image-2.0",                   label: "Grok Imagine Image 2.0 (xAI)", group: "Image Gen", type: "image", capabilities: [], provider: "xai" },
-  { id: "bytedance/seedream-5-pro",                     label: "Seedream 5 Pro (ByteDance)",   group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
+  { id: "bytedance/seedream-5-pro",                     label: "Seedream 5 Pro (ByteDance)",   group: "Image Gen", type: "image", capabilities: [], provider: "bytedance", mediaPricing: mediaPrice("output", 45_000) },
   // v0.172.0: lighter/faster Seedream; same bytedance image path (images[]).
-  { id: "bytedance/seedream-5-lite",                    label: "Seedream 5 Lite (ByteDance)",  group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
+  { id: "bytedance/seedream-5-lite",                    label: "Seedream 5 Lite (ByteDance)",  group: "Image Gen", type: "image", capabilities: [], provider: "bytedance", mediaPricing: mediaPrice("output", 35_000) },
   // 2026-12 refresh: same bare { prompt } shape; bytedance image path.
   { id: "bytedance/seedream-5.5",                       label: "Seedream 5.5 (ByteDance)",     group: "Image Gen", type: "image", capabilities: [], provider: "bytedance" },
   { id: "@cf/black-forest-labs/flux-2-klein-9b",        label: "FLUX 2 Klein 9B (frontier)",   group: "Image Gen",            type: "image", capabilities: [] },
@@ -256,8 +257,8 @@ export const MODELS: ModelEntry[] = [
   { id: "@cf/leonardo/phoenix-1.0",                     label: "Phoenix 1.0 (Leonardo)",       group: "Image Gen",            type: "image", capabilities: [] },
 
   // ---- Text-to-speech ----
-  { id: "@cf/deepgram/aura-2-en",                       label: "Aura-2 English (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [] },
-  { id: "@cf/deepgram/aura-2-es",                       label: "Aura-2 Spanish (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [] },
+  { id: "@cf/deepgram/aura-2-en",                       label: "Aura-2 English (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [], mediaPricing: mediaPrice("character", 30) },
+  { id: "@cf/deepgram/aura-2-es",                       label: "Aura-2 Spanish (Deepgram)",    group: "TTS",                  type: "tts",   capabilities: [], mediaPricing: mediaPrice("character", 30) },
 
   // ---- Speech-to-text ----
   // Attach an audio file, pick a model, get the transcript. Audio file is
@@ -273,41 +274,41 @@ export const MODELS: ModelEntry[] = [
   { id: "@cf/deepgram/flux",                            label: "Deepgram Flux (live mic)",     group: "Speech-to-text",       type: "voice", capabilities: [], provider: "workers-ai" },
 
   // ---- Music generation (Unified Billing only) ----
-  { id: "minimax/music-2.6",                            label: "MiniMax Music 2.6", group: "Music Gen",     type: "music", capabilities: [], provider: "minimax" },
+  { id: "minimax/music-2.6",                            label: "MiniMax Music 2.6", group: "Music Gen",     type: "music", capabilities: [], provider: "minimax", mediaPricing: mediaPrice("output", 150_000) },
 
   // ---- Video generation (Cloudflare Unified Billing via env.AI.run) ----
   // All routed through env.AI.run("provider/model", ...) - CF handles auth and
   // billing. Includes xAI Grok Imagine Video (v0.164.0: moved off BYOK).
-  { id: "google/veo-3.1",                               label: "Veo 3.1 (Google)",               group: "Video Gen", type: "video", capabilities: [], provider: "google" },
-  { id: "google/veo-3.1-fast",                          label: "Veo 3.1 Fast (Google)",          group: "Video Gen", type: "video", capabilities: [], provider: "google" },
+  { id: "google/veo-3.1",                               label: "Veo 3.1 (Google)",               group: "Video Gen", type: "video", capabilities: [], provider: "google", mediaPricing: mediaPrice("second", 400_000) },
+  { id: "google/veo-3.1-fast",                          label: "Veo 3.1 Fast (Google)",          group: "Video Gen", type: "video", capabilities: [], provider: "google", mediaPricing: mediaPrice("second", 100_000) },
   // google/veo-3 and google/veo-3-fast: CF returns 7010 deprecated
   // ("use google/veo-3.1-fast instead"); removed from catalog 2026-08-04.
   // 2026-12 refresh: Seedance 2.5 shares the 2.0 i2v schema (image, integer duration,
   // resolution, aspect_ratio, fps 24); see imageToVideoParams.
   { id: "bytedance/seedance-2.5",                       label: "Seedance 2.5 (ByteDance)",       group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
-  { id: "bytedance/seedance-2.0",                       label: "Seedance 2.0 (ByteDance)",       group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
-  { id: "bytedance/seedance-2.0-fast",                  label: "Seedance 2.0 Fast (ByteDance)",  group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
+  { id: "bytedance/seedance-2.0",                       label: "Seedance 2.0 (ByteDance)",       group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance", mediaPricing: mediaPrice("second", 150_000) },
+  { id: "bytedance/seedance-2.0-fast",                  label: "Seedance 2.0 Fast (ByteDance)",  group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance", mediaPricing: mediaPrice("second", 120_000) },
   // v0.170.0: compact/cost-efficient Seedance sibling; same t2v/i2v param shape.
-  { id: "bytedance/seedance-2.0-mini",                  label: "Seedance 2.0 Mini (ByteDance)",  group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance" },
+  { id: "bytedance/seedance-2.0-mini",                  label: "Seedance 2.0 Mini (ByteDance)",  group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "bytedance", mediaPricing: mediaPrice("second", 90_000) },
   { id: "minimax/hailuo-2.3",                           label: "Hailuo 2.3 (MiniMax)",           group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "minimax" },
   { id: "minimax/hailuo-2.3-fast",                      label: "Hailuo 2.3 Fast (MiniMax)",      group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "minimax" },
   { id: "xai/grok-imagine-video",                       label: "Grok Imagine Video (xAI)",                   group: "Video Gen", type: "video", capabilities: [], provider: "xai" },
   // v0.165.0: CF gateway id keeps the -preview suffix (xAI's own docs list it
   // as grok-imagine-video-1.5); we route via the gateway, so use CF's id.
   { id: "xai/grok-imagine-video-1.5-preview",           label: "Grok Imagine Video 1.5 (xAI, preview)",      group: "Video Gen", type: "video", capabilities: [], provider: "xai" },
-  { id: "runwayml/gen-4.5",                             label: "Gen-4.5 (RunwayML)",             group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "runwayml" },
+  { id: "runwayml/gen-4.5",                             label: "Gen-4.5 (RunwayML)",             group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "runwayml", mediaPricing: mediaPrice("second", 120_000) },
   { id: "alibaba/hh1-t2v",                              label: "HappyHorse 1.0 T2V (Alibaba)", group: "Video Gen", type: "video", capabilities: [], provider: "alibaba" },
   // Image-to-video (v0.21.5): requires a source image. Flagged "image-input";
   // runVideo requires body.image_url, and buildGenParams sends the i2v shape.
-  { id: "alibaba/hh1-i2v",                              label: "HappyHorse 1.0 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba" },
+  { id: "alibaba/hh1-i2v",                              label: "HappyHorse 1.0 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba", mediaPricing: mediaPrice("second", 140_000) },
   // v0.165.0 catalog refresh (#81): HappyHorse 1.1 siblings + Wan 2.7 i2v. The
   // i2v pair uses the same { image, resolution, duration } schema as hh1-i2v
   // (verified against the CF model pages), so buildGenParams' alibaba/default
   // shape covers them. hh1.1-r2v (reference-to-video) is deferred: it needs
   // reference-input plumbing the worker does not have.
   { id: "alibaba/hh1.1-t2v",                            label: "HappyHorse 1.1 T2V (Alibaba)", group: "Video Gen", type: "video", capabilities: [], provider: "alibaba" },
-  { id: "alibaba/hh1.1-i2v",                            label: "HappyHorse 1.1 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba" },
-  { id: "alibaba/wan-2.7-i2v",                          label: "Wan 2.7 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba" },
+  { id: "alibaba/hh1.1-i2v",                            label: "HappyHorse 1.1 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba", mediaPricing: mediaPrice("second", 140_000) },
+  { id: "alibaba/wan-2.7-i2v",                          label: "Wan 2.7 I2V (Alibaba, image-to-video)", group: "Video Gen", type: "video", capabilities: ["image-input"], provider: "alibaba", mediaPricing: mediaPrice("second", 100_000) },
   { id: "pixverse/v6",                                  label: "PixVerse v6",                   group: "Video Gen", type: "video", capabilities: [], provider: "pixverse" },
   { id: "pixverse/v5.6",                                label: "PixVerse v5.6",                 group: "Video Gen", type: "video", capabilities: [], provider: "pixverse" },
   { id: "vidu/q3-pro",                                  label: "Vidu Q3 Pro",                   group: "Video Gen", type: "video", capabilities: [], provider: "vidu" },
