@@ -54,3 +54,8 @@ reconcile can make the two differ.
 
 `migrations/0006_chat_cost.sql` adds `chats.cost_usd REAL` (nullable, no
 default). CI applies it before deploy. See `MIGRATIONS.md`.
+
+The web transcript shows each completed chat reply's estimated USD cost.
+The conversation header adds the stored amounts. If any reply has an unknown price,
+the header labels the sum as the known cost estimate. Older replies without a stored
+amount show `price unknown`.
