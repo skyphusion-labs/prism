@@ -1,3 +1,30 @@
+## v1.6.0
+
+MINOR: the UI shows the cost of each chat reply and of the whole conversation, and media outputs carry a stored cost estimate (#260, #261). Part of PRISM-E1 Sprint 2 (#251).
+
+SemVer. Additive only: the UI gains cost labels and image, video and music rows gain a stored estimate. No binding, var, secret or schema change, and no migration, so there is no step to apply before deploy (v1.5.0 added `chats.cost_usd`; this release reuses it).
+
+### Chat reply and conversation cost (#293)
+
+Each completed chat reply shows its persisted cost. The conversation total is summed in integer micro-USD. When some turns have an unknown cost the total is labelled partial instead of treating unknown as zero. It is an estimate for display, never a charge.
+
+### Media output cost estimates (#294)
+
+Image, video and music outputs store and show an estimated cost, priced from the catalog in `src/pricing.ts`, on the request path and on the Workflow path. Catalog entries in `src/models.ts` carry the rates. Limits are in `docs/cost-estimate.md`.
+
+Also shipped: the dependency and workflow bumps since v1.5.0 (#248, #295).
+
+### Code
+
+- `public/app.js`, `public/index.html`, `public/styles.css`
+- `src/pricing.ts`, `src/models.ts`, `src/routes/chat.ts`, `src/routes/workflow.ts`
+- `tests/pricing.test.ts`, `tests-integration/chat-cost.test.ts`
+- `docs/cost-estimate.md`
+- `package.json`, `packages/create-prism/package.json`, `package-lock.json` 1.5.0 -> 1.6.0; `src/version.ts` VERSION
+- `.github/workflows/*` action bumps (#295)
+
+Typecheck clean; tests: 52 files, 605 passed.
+
 ## v1.5.0
 
 MINOR: each chat turn stores and returns an estimated cost, and the instance keeps first-party funnel counts in D1 (#258, #259). Part of PRISM-E1 Sprint 1 (#251).
