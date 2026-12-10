@@ -11,6 +11,8 @@ import type { Env } from "../env";
 import { aiRun, type AiContext } from "../ai-binding";
 import { requireGatewayCredentials } from "../gateway-credentials";
 import { buildGenParams } from "../longrun-params";
+import { MODELS } from "../models";
+import { mediaCostUsd } from "../pricing";
 import { unzip } from "../zip";
 import { recordFirstOutput } from "../funnel";
 import { r2Put, r2KeyToDataUri, r2DeleteSafe } from "./shared";
@@ -218,10 +220,10 @@ export class LongRunWorkflow extends WorkflowEntrypoint<Env, LongRunParams> {
       // Retry policy: ONE retry only. Each attempt costs Unified Billing
       // credits; if it fails twice with a 30s spacing, the third attempt is
       // unlikely to help and we'd rather surface the error to the user.
-      const artifactUrl = await step.do(
+      const artifact = await step.do(
         "invoke-model",
         { retries: { limit: 1, delay: "30 seconds", backoff: "linear" } },
-        async (): Promise<string> => {
+        async (): Promise<{ url: string; costUsd: number | null } | string> => {
           // Resolve the source image for image-to-video: an R2 key (upload or
           // chained nano-banana output) becomes a data: URI here, inside the
           // step, so the big base64 never rides the Workflow event payload.
@@ -245,9 +247,18 @@ export class LongRunWorkflow extends WorkflowEntrypoint<Env, LongRunParams> {
           if (!url) {
             throw new Error(`Gen completed but no ${kind} URL. Raw: ${JSON.stringify(result).slice(0, 500)}`);
           }
-          return url;
+          const pricing = MODELS.find((model) => model.id === modelId)?.mediaPricing;
+          const duration = typeof params.duration === "number" || typeof params.duration === "string"
+            ? params.duration
+            : undefined;
+          return { url, costUsd: mediaCostUsd(pricing, duration) };
         }
       );
+
+      // An in-flight job from an earlier Worker can replay the original URL-only step.
+      const { url: artifactUrl, costUsd } = typeof artifact === "string"
+        ? { url: artifact, costUsd: null }
+        : artifact;
 
       // Step 2: download artifact and upload to R2 (combined; can't pass
       // bytes between steps due to the 1 MiB step return cap).
@@ -282,9 +293,9 @@ export class LongRunWorkflow extends WorkflowEntrypoint<Env, LongRunParams> {
           };
           const latency = Date.now() - Date.parse(startedAtIso);
           await this.env.DB.prepare(
-            `UPDATE chats SET status = 'done', output_artifact = ?, latency_ms = ? WHERE id = ?`
+            `UPDATE chats SET status = 'done', output_artifact = ?, latency_ms = ?, cost_usd = ? WHERE id = ?`
           )
-            .bind(JSON.stringify(outputArtifact), latency, rowId)
+            .bind(JSON.stringify(outputArtifact), latency, costUsd, rowId)
             .run();
           // prism#259: a finished video or music row is a first output too. Never throws.
           await recordFirstOutput(this.env, userEmail);

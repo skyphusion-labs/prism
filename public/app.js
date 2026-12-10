@@ -335,8 +335,11 @@ const costFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 6,
 });
 
+function hasCostDisplay(turn) {
+  return turn.status === "done" && ["chat", "image", "video", "music", "tts"].includes(turn.model_type);
+}
+
 function turnCostMicroUsd(turn) {
-  if (turn.status !== "done" || !["chat", "image", "video", "music", "tts"].includes(turn.model_type)) return null;
   if (typeof turn.cost_usd !== "number" || turn.cost_usd < 0) return null;
   const microUsd = Math.round(turn.cost_usd * 1_000_000);
   return Number.isSafeInteger(microUsd) ? microUsd : null;
@@ -351,7 +354,7 @@ function fmtMeta(chat) {
   if (chat.tokens_in  != null) parts.push(`in: ${chat.tokens_in}`);
   if (chat.tokens_out != null) parts.push(`out: ${chat.tokens_out}`);
   if (chat.latency_ms != null) parts.push(`${chat.latency_ms}ms`);
-  if (chat.model_type === "chat" && chat.status === "done") {
+  if (hasCostDisplay(chat)) {
     const cost = turnCostMicroUsd(chat);
     parts.push(cost === null ? "price unknown" : `estimated cost: ${formatMicroUsd(cost)}`);
   }
@@ -1242,7 +1245,7 @@ function updateConvCost() {
   let known = 0;
   let unknown = 0;
   for (const turn of state.currentTurns) {
-    if (turn.model_type !== "chat" || turn.status !== "done") continue;
+    if (!hasCostDisplay(turn)) continue;
     const cost = turnCostMicroUsd(turn);
     if (cost === null) unknown++;
     else {

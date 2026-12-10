@@ -29,7 +29,7 @@ import {
   resolveAttachmentKeys,
   safeParseJson,
 } from "./shared";
-import { chatCostUsd } from "../pricing";
+import { chatCostUsd, mediaCostUsd } from "../pricing";
 import { recordFirstOutput } from "../funnel";
 import { controlPlaneChat, type ControlPlaneChatMessage } from "../control-plane";
 import type {
@@ -761,6 +761,7 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
   const key = await r2Put(env, "out", mime, bytes, userEmail);
   const outputArtifact: OutputArtifact = { key, mime, type: "image" };
 
+  const costUsd = mediaCostUsd(model.mediaPricing);
   const row = await persistChat(env, {
     userEmail,
     model: model.id,
@@ -774,6 +775,7 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
     tokens_out: null,
     latency_ms: latency,
     ai_gateway_log_id: logId,
+    cost_usd: costUsd,
   });
 
   return json({
@@ -785,6 +787,7 @@ export async function runImage(request: Request, env: Env, model: ModelEntry, bo
     output_artifact: outputArtifact,
     latency_ms: latency,
     ai_gateway_log_id: logId,
+    cost_usd: costUsd,
     conversation_id: row.conversation_id,
     turn_index: 0,
   });
@@ -855,6 +858,7 @@ export async function runTts(request: Request, env: Env, model: ModelEntry, body
   const key = await r2Put(env, "out", mime, bytes, userEmail);
   const outputArtifact: OutputArtifact = { key, mime, type: "audio" };
 
+  const costUsd = mediaCostUsd(model.mediaPricing, body.user_input);
   const row = await persistChat(env, {
     userEmail,
     model: model.id,
@@ -868,6 +872,7 @@ export async function runTts(request: Request, env: Env, model: ModelEntry, body
     tokens_out: null,
     latency_ms: latency,
     ai_gateway_log_id: logId,
+    cost_usd: costUsd,
   });
 
   return json({
@@ -879,6 +884,7 @@ export async function runTts(request: Request, env: Env, model: ModelEntry, body
     output_artifact: outputArtifact,
     latency_ms: latency,
     ai_gateway_log_id: logId,
+    cost_usd: costUsd,
     conversation_id: row.conversation_id,
     turn_index: 0,
   });
@@ -1108,7 +1114,7 @@ export interface PersistArgs {
   attachments: PersistedAttachment[];
   tokens_in: number | null;
   tokens_out: number | null;
-  /** prism#258: chat only; stored null for any other type or a non-done row. */
+  /** Display cost. Pending and failed rows have no cost. */
   cost_usd?: number | null;
   latency_ms: number;
   ai_gateway_log_id: string | null;
@@ -1129,9 +1135,9 @@ export async function persistChat(env: Env, a: PersistArgs): Promise<{ id: numbe
   // sidebar as single-turn entries.
   const convId = a.conversation_id ?? null;
   const turnIdx = a.turn_index ?? null;
-  // Null is not zero: only a finished chat row with a finite non-negative cost carries one.
+  // Only a finished row with a finite non-negative cost carries one.
   const costUsd =
-    a.model_type === "chat" && (a.status ?? "done") === "done" &&
+    (a.status ?? "done") === "done" &&
     typeof a.cost_usd === "number" && Number.isFinite(a.cost_usd) && a.cost_usd >= 0
       ? a.cost_usd
       : null;
@@ -1684,7 +1690,7 @@ export async function handleJobPoll(request: Request, env: Env, id: number): Pro
 
   const row = await env.DB.prepare(
     `SELECT id, status, job_error, job_started_at, output_artifact, latency_ms,
-            job_id, job_provider, model_type
+            job_id, job_provider, model_type, cost_usd
        FROM chats
       WHERE id = ? AND user_email = ?`
   )
@@ -1699,6 +1705,7 @@ export async function handleJobPoll(request: Request, env: Env, id: number): Pro
       job_id: string | null;
       job_provider: string | null;
       model_type: string;
+      cost_usd: number | null;
     }>();
 
   if (!row) return json({ error: "Not found" }, { status: 404 });
@@ -1710,6 +1717,7 @@ export async function handleJobPoll(request: Request, env: Env, id: number): Pro
       status: "done",
       output_artifact: row.output_artifact ? safeParseJson<OutputArtifact>(row.output_artifact) : null,
       latency_ms: row.latency_ms,
+      cost_usd: row.cost_usd,
     });
   }
   if (row.status === "failed") {

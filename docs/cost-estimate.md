@@ -59,3 +59,13 @@ The web transcript shows each completed chat reply's estimated USD cost.
 The conversation header adds the stored amounts. If any reply has an unknown price,
 the header labels the sum as the known cost estimate. Older replies without a stored
 amount show `price unknown`.
+
+
+## Media estimates
+
+The web transcript also shows estimates for completed image, video, music and speech outputs.
+The catalog lists rates for the Cloudflare request shapes Prism can price. Flat rates apply to one
+output. Video uses the requested duration in the Workflow. Aura-2 uses the input character count.
+Rates come from the Cloudflare model pages and can change. Requests with variable, unmeasured rates,
+in-flight jobs started on earlier versions, and older rows can show `price unknown`. The short
+`/api/tts` playback route has no transcript row.

@@ -8,6 +8,7 @@
 import { env, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MODELS } from "../src/models";
+import { LongRunWorkflow } from "../src/routes/workflow";
 import schemaSql from "../schema.sql?raw";
 
 const migrationFiles = import.meta.glob("../migrations/*.sql", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -265,5 +266,61 @@ describe("a pricing fault never fails the chat write", () => {
     } finally {
       m.pricing = saved;
     }
+  });
+});
+
+describe("media cost persistence (#261)", () => {
+  it("stores and exposes the flat price of a successful image output", async () => {
+    upstream = () => Response.json({ state: "Completed", result: { image: "data:image/png;base64,AA==" } });
+    const cookie = await signupAndConfigure("image-cost", BYOK);
+    const response = await req("/api/chat", {
+      method: "POST", cookie, body: { model: "recraft/recraftv4", user_input: "a cat" },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { conversation_id: string; cost_usd: number };
+    expect(body.cost_usd).toBe(0.04);
+    const conversation = await req(`/api/conversations/${body.conversation_id}`, { cookie });
+    expect(await conversation.json()).toMatchObject({ turns: [{ cost_usd: 0.04 }] });
+  });
+
+  it("stores the Aura-2 price for the input characters", async () => {
+    upstream = () => new Response(new Uint8Array([0, 1]), { headers: { "content-type": "audio/mpeg" } });
+    const cookie = await signupAndConfigure("tts-cost", BYOK);
+    const response = await req("/api/chat", {
+      method: "POST", cookie, body: { model: "@cf/deepgram/aura-2-en", user_input: "hello" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ cost_usd: 0.00015 });
+    expect((await lastRow()).cost_usd).toBe(0.00015);
+  });
+
+  it.each([false, true])("finalizes a video using the Workflow result (legacy URL: %s)", async (legacyStep) => {
+    const videoUrl = "https://example.test/video.mp4";
+    upstream = (url) => url === videoUrl
+      ? new Response(new Uint8Array([0, 1]), { headers: { "content-type": "video/mp4" } })
+      : Response.json({ state: "Completed", result: { video: videoUrl } });
+    const cookie = await signupAndConfigure("video-cost", BYOK);
+    const me = await req("/api/models", { cookie });
+    const { user } = await me.json() as { user: string };
+    const startedAtIso = new Date().toISOString();
+    const modelId = "google/veo-3.1-fast";
+    const row = await env.DB.prepare(
+      "INSERT INTO chats (created_at, user_email, model, model_type, user_input, status) VALUES (?, ?, ?, 'video', 'test', 'pending') RETURNING id",
+    ).bind(startedAtIso, user, modelId).first<{ id: number }>();
+    const workflow = Object.assign(Object.create(LongRunWorkflow.prototype), { env }) as LongRunWorkflow;
+    const step = {
+      do: async (name: string, _config: unknown, run: () => Promise<unknown>) =>
+        legacyStep && name === "invoke-model" ? videoUrl : run(),
+    } as Parameters<LongRunWorkflow["runGen"]>[1];
+
+    await workflow.runGen({
+      rowId: row!.id, userEmail: user, modelId, kind: "video", prompt: "test", startedAtIso,
+    }, step);
+    const response = await req(`/api/job/${row!.id}`, { cookie });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: "done",
+      cost_usd: legacyStep ? null : 0.8,
+    });
   });
 });

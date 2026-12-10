@@ -10,6 +10,8 @@ import {
   TIER_200K,
   chatCostUsd,
   costMicroUsd,
+  mediaCostUsd,
+  mediaPrice,
   microToUsd,
   planeCostUsd,
   px,
@@ -150,5 +152,16 @@ describe("catalog pricing (S1-6)", () => {
 
   it("non-chat entries are unpriced here (image, video and speech cost is prism#261)", () => {
     expect(MODELS.filter((m) => m.type !== "chat").every((m) => m.pricing === undefined)).toBe(true);
+  });
+});
+
+describe("media cost estimates", () => {
+  it("uses the requested duration, flat output rates, and Unicode character counts", () => {
+    expect(mediaCostUsd(mediaPrice("second", 90_000), 5)).toBe(0.45);
+    expect(mediaCostUsd(mediaPrice("second", 100_000), "8s")).toBe(0.8);
+    expect(mediaCostUsd(mediaPrice("output", 150_000))).toBe(0.15);
+    expect(mediaCostUsd(mediaPrice("character", 30), "a😀")).toBe(0.00006);
+    expect(mediaCostUsd(mediaPrice("second", 90_000), "unknown")).toBeNull();
+    expect(mediaCostUsd(undefined, 5)).toBeNull();
   });
 });
