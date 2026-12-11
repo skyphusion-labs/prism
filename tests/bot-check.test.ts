@@ -38,6 +38,19 @@ describe("botCheckMode / botCheckConfigured", () => {
   });
 });
 
+describe("verifyTurnstile secret handling", () => {
+  it("sends the secret trimmed, so a trailing newline does not break every signup", async () => {
+    let sent: { secret?: string } = {};
+    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ success: true, hostname: "play.example", action: "signup" }));
+    }) as typeof fetch;
+    const env = mk({ TURNSTILE_SECRET_KEY: "s3cret\n", TURNSTILE_SITE_KEY: "k" });
+    expect(await verifyTurnstile(env, "tok", "play.example")).toEqual({ ok: true });
+    expect(sent.secret).toBe("s3cret");
+  });
+});
+
 describe("verifyTurnstile fails closed", () => {
   it("accepts success with the right hostname and action", async () => {
     stub({ success: true, hostname: "play.example", action: "signup" });

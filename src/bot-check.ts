@@ -75,7 +75,7 @@ export async function verifyTurnstile(
     const res = await fetch(TURNSTILE_VERIFY_URL, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
+      body: JSON.stringify({ secret: (env.TURNSTILE_SECRET_KEY ?? "").trim(), response: token }),
       signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS),
     });
     if (!res.ok) return { ok: false, reason: "unavailable" };

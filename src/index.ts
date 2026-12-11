@@ -21,6 +21,7 @@ import {
   handleLogin,
   handleLogout,
   handleAccountDelete,
+  botCheckWidgetEnabled,
 } from "./auth";
 import { json } from "./routes/shared";
 import { handleHealthDeep } from "./routes/health";
@@ -65,7 +66,6 @@ import {
 import { handleArtifact } from "./routes/artifacts";
 import { handleCspReport } from "./routes/csp-report";
 import { CSP_HEADER, buildCspPolicy } from "./csp";
-import { botCheckConfigured } from "./bot-check";
 
 // Durable Object + Workflow classes must stay exported from the main entry so
 // wrangler resolves each class_name against this module.
@@ -178,8 +178,7 @@ export default {
       }
       // prism#280: the signup widget renders only when a site key is configured AND
       // the check is fully set up. Public key, safe to send unauthenticated.
-      const turnstile_site_key =
-        mode === "public" && botCheckConfigured(env) ? (env.TURNSTILE_SITE_KEY ?? "").trim() : null;
+      const turnstile_site_key = botCheckWidgetEnabled(env) ? (env.TURNSTILE_SITE_KEY ?? "").trim() : null;
       return json({ models: MODELS, mode, authenticated, user: id, username, gateway, turnstile_site_key });
     }
     if (url.pathname === "/api/prefs" && request.method === "GET") {
@@ -333,8 +332,8 @@ export default {
     // an enforcing policy and emitting it under the report-only name is a
     // decorative control that no test reading only one of the two can catch.
     if (isHtml) {
-      // prism#280: Turnstile origins are added only when the bot check is configured.
-      headers.set(CSP_HEADER, buildCspPolicy(undefined, { turnstile: botCheckConfigured(env) }));
+      // prism#280: Turnstile origins only in public mode with the bot check configured.
+      headers.set(CSP_HEADER, buildCspPolicy(undefined, { turnstile: botCheckWidgetEnabled(env) }));
     }
 
     // HSTS. Phase-one max-age is deliberately SHORT (1 day). A long max-age is

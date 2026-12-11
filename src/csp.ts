@@ -139,8 +139,9 @@ export const CSP_HEADER_REPORT_ONLY = "content-security-policy-report-only";
  * same-origin-created by construction. `data:` here is scoped to `img-src`
  * alone, whose realistic downside is UI spoofing rather than code execution.
  *
- * NOTHING ELSE WIDENED. `script-src` and `connect-src` are unchanged from the
- * measured baseline, `object-src` stays `'none'`, and no `unsafe-inline` or
+ * NOTHING ELSE WIDENED. Apart from the Turnstile origin granted below while the
+ * signup bot check is configured (prism#280), `script-src` and `connect-src`
+ * are unchanged from the measured baseline, `object-src` stays `'none'`, and no `unsafe-inline` or
  * `unsafe-eval` appears anywhere. Adding a directive to make a violation stop
  * arriving is the inversion this whole exercise exists to prevent; tests assert
  * each of those absences by name so a future grant has to be deliberate.

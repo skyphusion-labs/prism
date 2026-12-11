@@ -28,7 +28,7 @@ import {
   parseSessionCookie,
 } from "./session";
 import { checkRateLimit, resetRateLimit } from "./rate-limit";
-import { botCheckMode, verifyTurnstile } from "./bot-check";
+import { botCheckConfigured, botCheckMode, verifyTurnstile } from "./bot-check";
 import { limitKeyForIp } from "./client-ip";
 import { recordSignup } from "./funnel";
 
@@ -36,6 +36,13 @@ export type AuthMode = "public" | "access";
 
 export function authMode(env: Env): AuthMode {
   return env.AUTH_MODE === "public" ? "public" : "access";
+}
+
+// prism#280: the signup widget (site key in the boot envelope, Turnstile origins
+// in the CSP) exists only in public mode with the bot check fully configured.
+// One predicate for both, so they cannot drift.
+export function botCheckWidgetEnabled(env: Env): boolean {
+  return authMode(env) === "public" && botCheckConfigured(env);
 }
 
 const ANON = "anonymous";
