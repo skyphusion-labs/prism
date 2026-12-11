@@ -146,7 +146,6 @@ needs new dispatch code. Shipped as v0.165.0.
 | chat | `@cf/zai-org/glm-5.2` | Verified id + streaming on the per-model page |
 | chat | `@cf/moonshotai/kimi-k2.7-code` | Verified id, vision + streaming, on the per-model page |
 | image | `google/nano-banana-2` | Same URL-returning proxied path as nano-banana-pro |
-| image | `google/imagen-4` | Same path |
 | image | `openai/gpt-image-2` | Same dispatch split as gpt-image-1.5: BYOK direct when `OPENAI_API_KEY` is set, opaque proxy otherwise |
 | image | `recraft/recraftv4-1-pro` | Existing recraft proxied path |
 | video | `alibaba/hh1.1-t2v` | Generic t2v shape |
