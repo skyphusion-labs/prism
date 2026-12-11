@@ -1901,6 +1901,7 @@ const authPassword2    = $("#auth-password2");
 const authPassword2Err = $("#auth-password2-err");
 const authSubmit       = $("#auth-submit");
 const accountLogout    = $("#account-logout");
+const authTurnstile    = $("#auth-turnstile");
 
 // Client-side validation mirrors the server rules as a UX nicety only; the
 // worker is the authority, so a 4xx from signup/login always shows the server
@@ -1908,6 +1909,52 @@ const accountLogout    = $("#account-logout");
 const AUTH_USERNAME_RE = /^[A-Za-z0-9_-]{3,32}$/;
 const AUTH_PASSWORD_MIN = 10;
 let authTab = "signup"; // "signup" | "login"
+
+// prism#280: Cloudflare Turnstile bot check on signup only. The site key comes
+// from the boot probe (turnstile_site_key); null means the deployment leaves the
+// check off and nothing here loads. The Cloudflare script is added on demand,
+// never from index.html, so a deployment without the key makes no request to it.
+let turnstileSiteKey = null;
+let turnstileToken = "";
+let turnstileWidgetId = null;
+let turnstileScriptPromise = null;
+function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve();
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => { turnstileScriptPromise = null; reject(new Error("turnstile script failed")); };
+      document.head.appendChild(s);
+    });
+  }
+  return turnstileScriptPromise;
+}
+async function mountTurnstile() {
+  if (!turnstileSiteKey || !authTurnstile) return;
+  authTurnstile.hidden = authTab !== "signup";
+  if (authTab !== "signup" || turnstileWidgetId !== null) return;
+  try {
+    await loadTurnstileScript();
+  } catch (err) {
+    showAuthError("could not load the bot check. Reload and try again.");
+    return;
+  }
+  if (turnstileWidgetId !== null) return;
+  turnstileWidgetId = window.turnstile.render(authTurnstile, {
+    sitekey: turnstileSiteKey,
+    action: "signup",
+    callback: (token) => { turnstileToken = token; },
+    "expired-callback": () => { turnstileToken = ""; },
+    "error-callback": () => { turnstileToken = ""; },
+  });
+}
+function resetTurnstile() {
+  turnstileToken = "";
+  if (turnstileWidgetId !== null && window.turnstile) window.turnstile.reset(turnstileWidgetId);
+}
 
 function showAuthScreen() {
   if (!authScreen) return;
@@ -1931,6 +1978,7 @@ function setAuthTab(tab) {
   if (authPassword) authPassword.setAttribute("autocomplete", signup ? "new-password" : "current-password");
   if (authPassword2) authPassword2.value = "";
   clearAuthErrors();
+  mountTurnstile();
 }
 function clearAuthErrors() {
   if (authErrorBox) { authErrorBox.hidden = true; authErrorBox.textContent = ""; }
@@ -1979,6 +2027,10 @@ async function submitAuth(ev) {
   const creds = validateAuth();
   if (!creds) return;
   const path = authTab === "signup" ? "/api/auth/signup" : "/api/auth/login";
+  if (authTab === "signup" && turnstileSiteKey) {
+    if (!turnstileToken) { showAuthError("complete the bot check first."); return; }
+    creds.turnstile_token = turnstileToken;
+  }
   if (authSubmit) authSubmit.disabled = true;
   try {
     const res = await fetch(path, {
@@ -1994,8 +2046,11 @@ async function submitAuth(ev) {
     }
     const body = await res.json().catch(() => ({}));
     showAuthError(body.error || (authTab === "signup" ? "could not create account." : "could not log in."));
+    // A Turnstile token is single use: a refused signup needs a fresh one.
+    if (authTab === "signup") resetTurnstile();
   } catch (err) {
     showAuthError("network error, please try again.");
+    if (authTab === "signup") resetTurnstile();
   } finally {
     if (authSubmit) authSubmit.disabled = false;
   }
@@ -2052,6 +2107,7 @@ async function bootstrap() {
   } catch (err) { /* fail open to app boot */ }
   state.authMode = data && data.mode === "public" ? "public" : "access";
   state.authenticated = !data || data.authenticated !== false;
+  turnstileSiteKey = data && typeof data.turnstile_site_key === "string" && data.turnstile_site_key ? data.turnstile_site_key : null;
   if (state.authMode === "public" && !state.authenticated) {
     setAuthTab("signup");
     showAuthScreen();

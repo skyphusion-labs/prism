@@ -176,6 +176,14 @@ enabled = true
 #     gateway fallback stays available. This is the default (back-compat).
 # [vars]
 # AUTH_MODE = "public"
+# Signup bot check (prism#280): Cloudflare Turnstile on public-mode signup.
+# Set BOTH or NEITHER. Neither: signup works without a check (self-host). Only one
+# set: signup is refused with 503 and /health/deep reports it. The secret is a
+# Worker secret, the site key a var:
+#   npx wrangler secret put TURNSTILE_SECRET_KEY
+# TURNSTILE_SITE_KEY = "0x4AAAAAAA..."
+# The widget is created in the Cloudflare dashboard with the hostname of the
+# deployment; siteverify must report that hostname and the action "signup".
 # Control plane (v0.175.0): optional metered chat via prism-control-plane.
 # Users store only a pcp_ key in prefs; origin is NOT user-set (SSRF).
 # Default allowlisted host is play-proxy.skyphusion.org. Do NOT add another

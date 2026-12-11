@@ -16,6 +16,8 @@ import {
   extractCspReport,
   stripUrlNoise,
 } from "../src/csp";
+import { botCheckWidgetEnabled } from "../src/auth";
+import type { Env } from "../src/env";
 
 describe("the header name is the enforcing one", () => {
   // The mode lives in the header NAME, not in the policy string, so a correct
@@ -37,7 +39,7 @@ describe("the header name is the enforcing one", () => {
       join(dirname(fileURLToPath(import.meta.url)), "../src/index.ts"),
       "utf8",
     );
-    expect(src).toContain("headers.set(CSP_HEADER, buildCspPolicy())");
+    expect(src).toContain("headers.set(CSP_HEADER, buildCspPolicy(undefined, {");
     expect(src).not.toContain('"content-security-policy-report-only"');
   });
 
@@ -445,5 +447,50 @@ describe("run_worker_first names the paths the documents are actually served at"
   it("still covers the root document", () => {
     const line = toml.split("\n").find((l) => l.trim().startsWith("run_worker_first"));
     expect(line).toContain('"/"');
+  });
+});
+
+// prism#280: the Turnstile widget needs one Cloudflare origin on three
+// directives, and only while the bot check is configured.
+describe("turnstile variant (prism#280)", () => {
+  const seg = (p: string, name: string): string | undefined =>
+    p.split("; ").find((d) => d.startsWith(`${name} `));
+  const T = "https://challenges.cloudflare.com";
+
+  it("is the unchanged baseline when the bot check is off", () => {
+    expect(buildCspPolicy("/api/csp-report", { turnstile: false })).toBe(buildCspPolicy());
+    expect(buildCspPolicy()).not.toContain("challenges.cloudflare.com");
+    expect(seg(buildCspPolicy(), "frame-src")).toBeUndefined();
+  });
+
+  it("adds the one origin to script-src, connect-src and frame-src only", () => {
+    const p = buildCspPolicy("/api/csp-report", { turnstile: true });
+    expect(seg(p, "script-src")).toBe(`script-src 'self' ${T}`);
+    expect(seg(p, "connect-src")).toBe(`connect-src 'self' ${T}`);
+    expect(seg(p, "frame-src")).toBe(`frame-src ${T}`);
+    const carrying = p.split("; ").filter((d) => d.includes("challenges.cloudflare.com"));
+    expect(carrying).toHaveLength(3);
+    expect(p).not.toContain("unsafe-inline");
+    expect(p).not.toContain("*");
+  });
+});
+
+// prism#280 review: access mode never widens the CSP, even with both keys set.
+describe("turnstile CSP follows the widget predicate", () => {
+  const both = { TURNSTILE_SECRET_KEY: "s", TURNSTILE_SITE_KEY: "k" };
+  it("access mode (and unset mode) keeps the default policy with both keys set", () => {
+    for (const mode of [undefined, "access"]) {
+      const env = { ...both, AUTH_MODE: mode } as unknown as Env;
+      expect(botCheckWidgetEnabled(env)).toBe(false);
+      expect(buildCspPolicy(undefined, { turnstile: botCheckWidgetEnabled(env) })).toBe(buildCspPolicy());
+    }
+  });
+  it("control: public mode with both keys widens it; public with one key does not", () => {
+    expect(botCheckWidgetEnabled({ ...both, AUTH_MODE: "public" } as unknown as Env)).toBe(true);
+    expect(botCheckWidgetEnabled({ AUTH_MODE: "public", TURNSTILE_SITE_KEY: "k" } as unknown as Env)).toBe(false);
+  });
+  it("the worker builds the policy from the shared predicate", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/index.ts"), "utf8");
+    expect(src).toContain("turnstile: botCheckWidgetEnabled(env)");
   });
 });

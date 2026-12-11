@@ -21,6 +21,7 @@ import {
   handleLogin,
   handleLogout,
   handleAccountDelete,
+  botCheckWidgetEnabled,
 } from "./auth";
 import { json } from "./routes/shared";
 import { handleHealthDeep } from "./routes/health";
@@ -175,7 +176,10 @@ export default {
           control_plane_key_set: false,
         };
       }
-      return json({ models: MODELS, mode, authenticated, user: id, username, gateway });
+      // prism#280: the signup widget renders only when a site key is configured AND
+      // the check is fully set up. Public key, safe to send unauthenticated.
+      const turnstile_site_key = botCheckWidgetEnabled(env) ? (env.TURNSTILE_SITE_KEY ?? "").trim() : null;
+      return json({ models: MODELS, mode, authenticated, user: id, username, gateway, turnstile_site_key });
     }
     if (url.pathname === "/api/prefs" && request.method === "GET") {
       return handlePrefsGet(request, env);
@@ -328,7 +332,8 @@ export default {
     // an enforcing policy and emitting it under the report-only name is a
     // decorative control that no test reading only one of the two can catch.
     if (isHtml) {
-      headers.set(CSP_HEADER, buildCspPolicy());
+      // prism#280: Turnstile origins only in public mode with the bot check configured.
+      headers.set(CSP_HEADER, buildCspPolicy(undefined, { turnstile: botCheckWidgetEnabled(env) }));
     }
 
     // HSTS. Phase-one max-age is deliberately SHORT (1 day). A long max-age is

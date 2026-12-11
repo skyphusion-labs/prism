@@ -28,12 +28,21 @@ import {
   parseSessionCookie,
 } from "./session";
 import { checkRateLimit, resetRateLimit } from "./rate-limit";
+import { botCheckConfigured, botCheckMode, verifyTurnstile } from "./bot-check";
+import { limitKeyForIp } from "./client-ip";
 import { recordSignup } from "./funnel";
 
 export type AuthMode = "public" | "access";
 
 export function authMode(env: Env): AuthMode {
   return env.AUTH_MODE === "public" ? "public" : "access";
+}
+
+// prism#280: the signup widget (site key in the boot envelope, Turnstile origins
+// in the CSP) exists only in public mode with the bot check fully configured.
+// One predicate for both, so they cannot drift.
+export function botCheckWidgetEnabled(env: Env): boolean {
+  return authMode(env) === "public" && botCheckConfigured(env);
 }
 
 const ANON = "anonymous";
@@ -113,7 +122,7 @@ function clientIp(request: Request): string {
 const LOGIN_LIMIT = 5;
 const LOGIN_WINDOW = 15 * 60; // 15 minutes per ip+username
 const SIGNUP_LIMIT = 10;
-const SIGNUP_WINDOW = 60 * 60; // 10 signups per hour per ip
+const SIGNUP_WINDOW = 60 * 60; // 10 signups per hour per ip (IPv6: per /64, prism#280)
 
 // Throwaway verify target for unknown usernames. Its iteration count MUST equal
 // PBKDF2_ITERATIONS so that an unknown-username login costs the same wall-clock
@@ -133,7 +142,7 @@ export async function handleSignup(request: Request, env: Env): Promise<Response
   if (authMode(env) !== "public") {
     return json({ error: "Signup is disabled on this deployment." }, { status: 403 });
   }
-  let body: { username?: unknown; password?: unknown };
+  let body: { username?: unknown; password?: unknown; turnstile_token?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -144,9 +153,38 @@ export async function handleSignup(request: Request, env: Env): Promise<Response
   const pErr = validatePassword(body.password);
   if (pErr) return json({ error: pErr }, { status: 400 });
 
+  // prism#280 order: rate limit, then the bot check, then the username lookup.
+  // The key is the full address for IPv4 and the /64 for IPv6.
   const ip = clientIp(request);
-  if (!(await checkRateLimit(env.DB, `signup:${ip}`, SIGNUP_LIMIT, SIGNUP_WINDOW))) {
+  if (!(await checkRateLimit(env.DB, `signup:${limitKeyForIp(ip)}`, SIGNUP_LIMIT, SIGNUP_WINDOW))) {
     return json({ error: "Too many signups from this network. Try again later." }, { status: 429 });
+  }
+
+  // Fails closed: any miss means no user row. A half-set config is refused,
+  // not read as "off" (see src/bot-check.ts).
+  const botMode = botCheckMode(env);
+  if (botMode === "misconfigured") {
+    return json(
+      { error: "Signup is unavailable: the bot check is misconfigured.", code: "bot_check_misconfigured" },
+      { status: 503 },
+    );
+  }
+  let botCheckedAt = false;
+  if (botMode === "on") {
+    const check = await verifyTurnstile(env, body.turnstile_token, new URL(request.url).hostname);
+    if (!check.ok) {
+      if (check.reason === "unavailable") {
+        return json(
+          { error: "Could not verify the bot check. Try again.", code: "bot_check_unavailable" },
+          { status: 503 },
+        );
+      }
+      return json(
+        { error: "Bot check failed. Reload the check and try again.", code: "bot_check_failed" },
+        { status: 403 },
+      );
+    }
+    botCheckedAt = true;
   }
 
   const username = (body.username as string).trim();
@@ -159,9 +197,10 @@ export async function handleSignup(request: Request, env: Env): Promise<Response
   const id = generateUserId();
   const passwordHash = await hashPassword(body.password as string);
   await env.DB.prepare(
-    `INSERT INTO users (id, username, username_lc, password_hash) VALUES (?, ?, ?, ?)`,
+    `INSERT INTO users (id, username, username_lc, password_hash, bot_checked_at)
+     VALUES (?, ?, ?, ?, CASE WHEN ? THEN datetime('now') ELSE NULL END)`,
   )
-    .bind(id, username, usernameLc, passwordHash)
+    .bind(id, username, usernameLc, passwordHash, botCheckedAt ? 1 : 0)
     .run();
 
   // prism#259: counted only after the INSERT succeeded; a counter error never fails signup.

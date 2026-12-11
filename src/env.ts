@@ -58,6 +58,13 @@ export interface Env {
   AUTH_MODE?: string;
   /** access mode only: set to "1" to allow anonymous when Access header is absent (local dev). */
   ACCESS_ALLOW_ANONYMOUS?: string;
+  /**
+   * prism#280: Cloudflare Turnstile bot check on public-mode signup. The secret is a Worker
+   * secret (`wrangler secret put TURNSTILE_SECRET_KEY`), the site key a var. Both unset: signup
+   * works without a check (self-host). Exactly one set: misconfigured, signup refused.
+   */
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
   GATEWAY_ID?: string;
   // v0.164.0: optional on the worker when running in public demo mode; each
   // user may store their own gateway slug in D1 user_prefs instead.

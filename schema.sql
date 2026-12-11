@@ -289,7 +289,12 @@ CREATE TABLE IF NOT EXISTS users (
   -- prism#259: when this account first got a finished output. Per-account, so it
   -- lives on this row and account deletion removes it. Set once. Existing
   -- databases get it from migrations/0007_funnel_counters.sql.
-  first_output_at TEXT
+  first_output_at TEXT,
+  -- prism#280: when the signup bot check (Turnstile) passed for this account.
+  -- NULL means no check ran (made before the check, or on a deployment that
+  -- leaves it off). Provisioning (prism#263) runs only for a non-NULL row.
+  -- Existing databases get it from migrations/0008_signup_bot_check.sql.
+  bot_checked_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
