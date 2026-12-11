@@ -88,7 +88,8 @@ export function resolveControlPlane(
   prefs: UserPrefsJson | null,
   env?: Pick<Env, "CONTROL_PLANE_URL" | "CONTROL_PLANE_ALLOW_LOCALHOST">,
 ): ControlPlaneCredentials | null {
-  const key = prefs?.control_plane_key?.trim() || "";
+  // User-entered key wins; else the playground-provisioned one (prism#281, separate field).
+  const key = prefs?.control_plane_key?.trim() || prefs?.provisioned_control_plane_key?.trim() || "";
   if (!key || !looksLikeClientKey(key)) return null;
 
   const allowLocalhost = (env?.CONTROL_PLANE_ALLOW_LOCALHOST ?? "").trim() === "true";

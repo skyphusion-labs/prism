@@ -6,6 +6,7 @@ import type { Env } from "../env";
 import { probeD1Schema } from "../health-schema";
 import { VERSION } from "../version";
 import { botCheckMode } from "../bot-check";
+import { loadPcpKeyConfig } from "../pcp-key-crypto";
 import { json } from "./shared";
 
 // ---------- Health checks ----------
@@ -28,6 +29,9 @@ export interface HealthCheckResult {
   error?: string;
   /** bot_check only: true when Turnstile is fully configured (prism#280). */
   configured?: boolean;
+  /** pcp_key_encryption only (prism#281): row counts, never a value. */
+  sealed_rows?: number;
+  plain_rows?: number;
 }
 
 export async function handleHealthDeep(env: Env): Promise<Response> {
@@ -109,6 +113,38 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
       mode === "misconfigured"
         ? { ok: false, latency_ms: 0, configured: false, error: "set both TURNSTILE_SECRET_KEY and TURNSTILE_SITE_KEY, or neither" }
         : { ok: true, latency_ms: 0, configured: mode === "on" };
+  }
+
+  // pcp_ key encryption (prism#281). Red when the sealing key is set but unusable, or when
+  // sealed rows exist and no key can open them (those users' keys fail closed). Counts only.
+  {
+    const t0 = Date.now();
+    try {
+      const cfg = await loadPcpKeyConfig(env);
+      const counts = await env.DB.prepare(
+        `SELECT
+           COALESCE(SUM(prefs_json LIKE '%"control_plane_key_enc"%' OR prefs_json LIKE '%"provisioned_control_plane_key_enc"%'), 0) AS sealed,
+           COALESCE(SUM(prefs_json LIKE '%"control_plane_key":%'), 0) AS plain
+         FROM user_prefs`,
+      ).first<{ sealed: number; plain: number }>();
+      const sealed = Number(counts?.sealed ?? 0);
+      const plain = Number(counts?.plain ?? 0);
+      let error: string | undefined;
+      if (cfg.status === "invalid") error = cfg.problem;
+      else if (cfg.status === "unset" && sealed > 0) error = `${sealed} sealed row(s) cannot be read: PCP_KEY_ENCRYPTION_KEY is not set`;
+      else if (cfg.problem && cfg.status === "ok" && sealed > 0) error = cfg.problem;
+      checks.pcp_key_encryption = {
+        ok: !error,
+        latency_ms: Date.now() - t0,
+        configured: cfg.status === "ok",
+        sealed_rows: sealed,
+        plain_rows: plain,
+        ...(error ? { error } : {}),
+      };
+    } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
+      checks.pcp_key_encryption = { ok: false, latency_ms: Date.now() - t0, error: m };
+    }
   }
 
   const allOk = Object.values(checks).every((c) => c.ok);

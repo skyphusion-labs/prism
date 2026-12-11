@@ -142,7 +142,7 @@ export async function requireAiContext(
   userEmail: string,
   opts?: { requireCfToken?: boolean },
 ): Promise<AiContext | Response> {
-  const prefs = await loadUserPrefs(env.DB, userEmail);
+  const prefs = await loadUserPrefs(env, userEmail);
   return aiContextFromPrefs(prefs, env, opts);
 }
 
@@ -178,7 +178,7 @@ export async function requireInferenceBackend(
   userEmail: string,
   opts?: { requireCfToken?: boolean },
 ): Promise<InferenceBackend | Response> {
-  const prefs = await loadUserPrefs(env.DB, userEmail);
+  const prefs = await loadUserPrefs(env, userEmail);
   // Control-plane key intentionally replaces gateway BYOK for chat: the proxy
   // holds host credentials. Gateway token is not required when CP is active.
   const cp = resolveControlPlane(prefs, env);

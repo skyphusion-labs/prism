@@ -172,7 +172,7 @@ export function gatewaySource(prefs: UserPrefsJson | null, env: Env): GatewaySou
  * an Error rather than a 412.
  */
 export async function requireGatewayCredentials(env: Env, userEmail: string): Promise<GatewayCredentials> {
-  const prefs = await loadUserPrefs(env.DB, userEmail);
+  const prefs = await loadUserPrefs(env, userEmail);
   const { creds, problem } = resolveGateway(prefs, env);
   if (!creds) throw new Error(gatewayProblemMessage(problem ?? "gateway_not_configured"));
   return creds;
@@ -200,7 +200,7 @@ export function buildGatewayStatus(prefs: UserPrefsJson | null, env: Env): Gatew
 }
 
 export async function loadGatewayStatus(env: Env, userEmail: string): Promise<GatewayStatus> {
-  const prefs = await loadUserPrefs(env.DB, userEmail);
+  const prefs = await loadUserPrefs(env, userEmail);
   return buildGatewayStatus(prefs, env);
 }
 
