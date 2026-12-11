@@ -7,7 +7,7 @@ import { probeD1Schema } from "../health-schema";
 import { VERSION } from "../version";
 import { botCheckMode } from "../bot-check";
 import { probePcpKeyEncryption } from "../pcp-key-health";
-import { planeSignupMode } from "../plane-signup";
+import { planeConfigGate, planeSignupMode } from "../plane-signup";
 import { json } from "./shared";
 
 // ---------- Health checks ----------
@@ -134,6 +134,16 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
         : mode === "bad_credential"
           ? { ok: false, latency_ms: 0, configured: false, error: "PLANE_SIGNUP_CREDENTIAL is set but is not a pcs_ credential: no plane call will be made" }
           : { ok: true, latency_ms: 0, configured: mode === "on" };
+    if (mode === "on") {
+      // Credential and bot check are fine; the remaining user-independent legs come from the
+      // gate itself (R3), so health cannot read ok while the gate refuses every call.
+      const cfg = planeConfigGate(env);
+      const enc = checks.pcp_key_encryption;
+      const reason: string | null = !cfg.ok ? cfg.reason : !enc.ok || !enc.configured ? "encryption_unhealthy" : null;
+      if (reason) {
+        checks.plane_signup = { ok: false, latency_ms: 0, configured: false, error: `PLANE_SIGNUP_CREDENTIAL is set but the gate refuses every call (${reason}): no plane call will be made` };
+      }
+    }
   }
 
   const allOk = Object.values(checks).every((c) => c.ok);

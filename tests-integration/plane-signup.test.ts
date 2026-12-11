@@ -9,7 +9,7 @@ import { MODELS } from "../src/models";
 import schemaSql from "../schema.sql?raw";
 import { resolveControlPlane } from "../src/control-plane";
 import { handleHealthDeep } from "../src/routes/health";
-import { PENDING_CLOSE_DRAIN, provisionPlaneAccount } from "../src/plane-signup";
+import { PENDING_CLOSE_DRAIN, closePlaneAccount, provisionPlaneAccount } from "../src/plane-signup";
 import {
   canRemintProvisionedKey,
   loadUserPrefs,
@@ -135,7 +135,7 @@ describe("provisioning at signup: the gate", () => {
     expect(c.auth).toBe(`Bearer ${CRED}`);
     expect(c.body).toEqual({ provider: "playground", subject: id, platform: "web" });
     expect(c.signal).toBe(true); // bounded timeout
-    expect(c.redirect).toBe("error"); // the bearer never follows a redirect
+    expect(c.redirect).toBe("manual"); // the bearer never follows a redirect (workerd has no "error")
     const stored = (await storedPrefs(id))!;
     expect(stored).not.toContain(PCP);
     expect(JSON.parse(stored).provisioned_control_plane_key_enc).toMatch(/^pcpk1\./);
@@ -500,5 +500,82 @@ describe("D11: a plane key buys chat only", () => {
       body: JSON.stringify({ model, user_input: "hi" }),
     });
     expect(plane.chatCalls).toBe(1);
+  });
+});
+
+// prism#263 ernst R1/R3: through the REAL workerd fetch (no replaced globalThis.fetch). The plane
+// is the outboundService in vitest.workers.config.ts, below the runtime, so workerd itself
+// validates the request init (it refuses redirect: "error"). Subjects ending in ff get a 302.
+describe("real workerd fetch (R1)", () => {
+  const counts = async () => (await (await realFetch("https://probe.test/")).json()) as { signup: number; close: number; redirectTarget: number };
+  async function seedUser(n: number): Promise<string> {
+    const id = fakeId(n);
+    await env.DB.prepare(`INSERT INTO users (id, username, username_lc, password_hash, bot_checked_at) VALUES (?, ?, ?, 'x', datetime('now'))`)
+      .bind(id, `u${n}`, `u${n}`).run();
+    return id;
+  }
+  beforeEach(async () => {
+    globalThis.fetch = realFetch;
+    await realFetch("https://probe-reset.test/");
+  });
+
+  it("signup: the call is accepted by workerd, 201 stores the key", async () => {
+    const id = await seedUser(0x1234);
+    expect(await provisionPlaneAccount(env as never, id)).toEqual({ status: "provisioned" });
+    expect((await counts()).signup).toBe(1);
+    expect((await loadUserPrefs(env, id))?.provisioned_control_plane_key).toBe(PCP);
+  });
+
+  it("signup: a 302 gives no account and no second request", async () => {
+    const id = await seedUser(0xff);
+    expect(await provisionPlaneAccount(env as never, id)).toEqual({ status: "none", reason: "http_302" });
+    const c = await counts();
+    expect(c.signup).toBe(1);
+    expect(c.redirectTarget).toBe(0);
+    expect(await storedPrefs(id)).toBeNull();
+  });
+
+  it("close: the call is accepted by workerd, 200 is done", async () => {
+    expect(await closePlaneAccount(env as never, fakeId(0x1234))).toBe("done");
+    expect((await counts()).close).toBe(1);
+  });
+
+  it("close: a 302 is failed and no second request is made", async () => {
+    expect(await closePlaneAccount(env as never, fakeId(0xff))).toBe("failed");
+    const c = await counts();
+    expect(c.close).toBe(1);
+    expect(c.redirectTarget).toBe(0);
+  });
+});
+
+describe("/health/deep plane_signup when the gate refuses every call (R3)", () => {
+  type H = { checks: Record<string, { ok: boolean; configured?: boolean; error?: string }> };
+  const health = async () => (await (await handleHealthDeep(env as never)).json()) as H;
+
+  it("control: all legs good reads ok and configured", async () => {
+    const h = await health();
+    expect(h.checks.plane_signup).toMatchObject({ ok: true, configured: true });
+  });
+
+  it("PCP_KEY_ENCRYPTION_KEY unset: not ok, reason encryption_unhealthy", async () => {
+    delete anyEnv.PCP_KEY_ENCRYPTION_KEY;
+    const h = await health();
+    expect(h.checks.plane_signup.ok).toBe(false);
+    expect(h.checks.plane_signup.configured).toBe(false);
+    expect(h.checks.plane_signup.error).toMatch(/encryption_unhealthy/);
+  });
+
+  it("CONTROL_PLANE_URL not allowlisted: not ok, reason no_plane_url", async () => {
+    anyEnv.CONTROL_PLANE_URL = "https://evil.example.com";
+    const h = await health();
+    expect(h.checks.plane_signup.ok).toBe(false);
+    expect(h.checks.plane_signup.configured).toBe(false);
+    expect(h.checks.plane_signup.error).toMatch(/no_plane_url/);
+  });
+
+  it("credential unset stays ok and unconfigured (feature off by design)", async () => {
+    delete anyEnv.PLANE_SIGNUP_CREDENTIAL;
+    delete anyEnv.PCP_KEY_ENCRYPTION_KEY;
+    expect((await health()).checks.plane_signup).toMatchObject({ ok: true, configured: false });
   });
 });

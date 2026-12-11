@@ -58,8 +58,8 @@ export type GateReason =
 
 export type Gate = { ok: true; base: string } | { ok: false; reason: GateReason };
 
-/** Every leg of the provisioning gate. Cheap checks first; the D1 scan last. */
-export async function provisionGate(env: Env, userId: string): Promise<Gate> {
+/** The config-only legs of the gate (no user, no I/O). Shared with /health/deep so they cannot drift. */
+export function planeConfigGate(env: Env): Gate {
   if (env.AUTH_MODE !== "public") return { ok: false, reason: "not_public" };
   if (!botCheckConfigured(env)) return { ok: false, reason: "bot_check_off" };
   const cred = credential(env);
@@ -67,6 +67,14 @@ export async function provisionGate(env: Env, userId: string): Promise<Gate> {
   if (!cred.startsWith("pcs_")) return { ok: false, reason: "bad_credential" };
   const base = controlPlaneOriginFromEnv(env);
   if (!base) return { ok: false, reason: "no_plane_url" };
+  return { ok: true, base };
+}
+
+/** Every leg of the provisioning gate. Cheap checks first; the D1 scan last. */
+export async function provisionGate(env: Env, userId: string): Promise<Gate> {
+  const cfg = planeConfigGate(env);
+  if (!cfg.ok) return cfg;
+  const base = cfg.base;
   if (!SUBJECT_RE.test(userId)) return { ok: false, reason: "not_bot_checked" };
   const row = await env.DB.prepare(`SELECT bot_checked_at FROM users WHERE id = ?`)
     .bind(userId)
@@ -113,8 +121,9 @@ export async function provisionPlaneAccount(env: Env, userId: string): Promise<P
         headers: planeHeaders(credential(env)),
         body: JSON.stringify({ provider: "playground", subject: userId, platform: "web" }),
         signal: AbortSignal.timeout(PLANE_CALL_TIMEOUT_MS),
-        // The bearer must never follow a redirect to another host.
-        redirect: "error",
+        // The bearer must never follow a redirect to another host. workerd refuses "error", so
+        // "manual": a 3xx comes back as a plain non-201 and no second request is made.
+        redirect: "manual",
       });
     } catch {
       return failed("network");
@@ -164,7 +173,7 @@ export async function closePlaneAccount(env: Env, userId: string): Promise<Close
       headers: planeHeaders(cred),
       body: JSON.stringify({ subject: userId }),
       signal: AbortSignal.timeout(PLANE_CALL_TIMEOUT_MS),
-      redirect: "error",
+      redirect: "manual", // workerd has no "error"; a 3xx is a non-200/404, so `failed`
     });
     try { await res.body?.cancel(); } catch { /* ignore */ }
     return res.status === 200 || res.status === 404 ? "done" : "failed";
