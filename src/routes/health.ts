@@ -6,7 +6,8 @@ import type { Env } from "../env";
 import { probeD1Schema } from "../health-schema";
 import { VERSION } from "../version";
 import { botCheckMode } from "../bot-check";
-import { loadPcpKeyConfig } from "../pcp-key-crypto";
+import { probePcpKeyEncryption } from "../pcp-key-health";
+import { planeSignupMode } from "../plane-signup";
 import { json } from "./shared";
 
 // ---------- Health checks ----------
@@ -120,51 +121,19 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
         : { ok: true, latency_ms: 0, configured: mode === "on" };
   }
 
-  // pcp_ key encryption (prism#281). plain_rows counts legacy user-entered plain keys only
-  // (no code writes a plain provisioned key). Red when the sealing key is set but unusable, or when
-  // sealed rows exist and no key can open them (those users' keys fail closed). Counts only.
+  // pcp_ key encryption (prism#281); the same probe gates provisioning (prism#263).
+  checks.pcp_key_encryption = await probePcpKeyEncryption(env);
+
+  // Plane signup (prism#263, ernst D2). The playground credential set while the bot check is not
+  // fully on means no plane call is ever made; say so here so it cannot hide.
   {
-    const t0 = Date.now();
-    try {
-      const cfg = await loadPcpKeyConfig(env);
-      const counts = await env.DB.prepare(
-        `SELECT
-           COALESCE(SUM(prefs_json LIKE '%"control_plane_key_enc"%' OR prefs_json LIKE '%"provisioned_control_plane_key_enc"%'), 0) AS sealed,
-           COALESCE(SUM(prefs_json LIKE '%"control_plane_key":%'), 0) AS plain
-         FROM user_prefs`,
-      ).first<{ sealed: number; plain: number }>();
-      // Envelopes under neither the current nor the previous kid. With no usable current key, every sealed row.
-      const kids = [cfg.current?.kid, cfg.previous?.kid].filter((x): x is string => !!x);
-      let strip = "prefs_json";
-      for (let i = 0; i < kids.length; i++) strip = `REPLACE(${strip}, ?, '')`;
-      const unread = await env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%_enc":"pcpk1.%'`,
-      )
-        .bind(...kids.map((k) => `_enc":"pcpk1.${k}.`))
-        .first<{ n: number }>();
-      const unreadable = Number(unread?.n ?? 0);
-      const sealed = Number(counts?.sealed ?? 0);
-      const plain = Number(counts?.plain ?? 0);
-      let error: string | undefined;
-      if (cfg.status === "invalid") error = cfg.problem;
-      else if (cfg.status === "unset" && sealed > 0) error = `${sealed} sealed row(s) cannot be read: PCP_KEY_ENCRYPTION_KEY is not set`;
-      else if (unreadable > 0) error = `${unreadable} row(s) hold a sealed key under a key id this Worker does not hold`;
-      else if (cfg.problem && cfg.status === "ok" && sealed > 0) error = cfg.problem;
-      checks.pcp_key_encryption = {
-        ok: !error,
-        latency_ms: Date.now() - t0,
-        configured: cfg.status === "ok",
-        sealed_rows: sealed,
-        plain_rows: plain,
-        unreadable_rows: unreadable,
-        kid: cfg.current?.kid ?? null,
-        previous_kid: cfg.previous?.kid ?? null,
-        ...(error ? { error } : {}),
-      };
-    } catch (err) {
-      const m = err instanceof Error ? err.message : String(err);
-      checks.pcp_key_encryption = { ok: false, latency_ms: Date.now() - t0, error: m };
-    }
+    const mode = planeSignupMode(env);
+    checks.plane_signup =
+      mode === "blocked_no_bot_check"
+        ? { ok: false, latency_ms: 0, configured: false, error: "PLANE_SIGNUP_CREDENTIAL is set but the Turnstile bot check is not fully configured: no plane call will be made" }
+        : mode === "bad_credential"
+          ? { ok: false, latency_ms: 0, configured: false, error: "PLANE_SIGNUP_CREDENTIAL is set but is not a pcs_ credential: no plane call will be made" }
+          : { ok: true, latency_ms: 0, configured: mode === "on" };
   }
 
   const allOk = Object.values(checks).every((c) => c.ok);

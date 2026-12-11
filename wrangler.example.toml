@@ -195,6 +195,11 @@ enabled = true
 # PCP_KEY_ENCRYPTION_KEY_PREVIOUS, put the new one in PCP_KEY_ENCRYPTION_KEY; rows
 # re-seal on read. Rows saved before this release are sealed on first access, or all
 # at once with scripts/pcp-key-encrypt-rows.mjs (see MIGRATIONS.md).
+# Plane account at signup (prism#263): the `pcs_` playground credential for the control plane's
+# web signup door. A Worker SECRET, never a var, never logged (rotate: mint, deploy, revoke):
+#   npx wrangler secret put PLANE_SIGNUP_CREDENTIAL
+# Used only when the Turnstile bot check above is fully configured too. Unset: no plane account
+# is created and account deletion calls nothing. See README, "a control plane account at signup".
 # CONTROL_PLANE_URL = "https://play-proxy.skyphusion.org"
 # CONTROL_PLANE_ALLOW_LOCALHOST = "true"
 # RAG retrieval filtered by user in Vectorize (fleet-chezmoi#1636). Off unless

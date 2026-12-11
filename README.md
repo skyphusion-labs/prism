@@ -477,6 +477,27 @@ For local dev, leave those keys out of `.dev.vars` as well. Web search is the `S
 
 Do **not** create a Cloudflare Access application for a public-mode worker: the app has its own signup, and an Access gate in front would add a second login before it.
 
+### Optional: a control plane account at signup (prism#263)
+
+A hosted instance can give each new user a metered control-plane account (a stored `pcp_` key) so the
+first chat needs no Cloudflare account. It is off unless the **playground credential** is set, a
+Worker secret minted by the plane operator (`pcs_...`, from `POST /admin/signup-credentials`):
+
+```
+npx wrangler secret put PLANE_SIGNUP_CREDENTIAL
+```
+
+The playground calls the plane only when ALL hold: the Turnstile bot check is fully configured
+(`TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY`); this secret is set; the user's row passed the bot
+check (`users.bot_checked_at`); and the `pcp_key_encryption` check of `/health/deep` is healthy. The
+secret set with Turnstile off is refused (no plane call) and `/health/deep` reports `plane_signup` red.
+Any plane answer but 201 (a closed door, a rate limit, a timeout) means no plane account; signup still
+succeeds and BYOK works as before. Accounts made before the bot check, or while the door was closed, can
+call `POST /api/account/provision {turnstile_token}` (action `provision`) to try again after a fresh
+Turnstile pass. Deleting an account tells the plane first (`POST /v1/signup/close`); if the plane is
+down the deletion still completes and the `usr_` id and a date wait in `plane_close_pending` until a
+later signup or login retries the close. The plane URL is `CONTROL_PLANE_URL` (allowlisted), never user input.
+
 ### 3. Deploy
 
 ```
