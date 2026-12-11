@@ -18,6 +18,7 @@ export interface RunOptions {
 export interface Api {
   query(db: string, sql: string, params?: unknown[]): Promise<{ results: Record<string, unknown>[]; meta?: { changes?: number } }>;
 }
+export function strictB64(s: unknown): Buffer | null;
 export function importKey(raw: string | undefined): Promise<Entry | null>;
 export function seal(entry: Entry, userId: string, field: string, plaintext: string): Promise<string>;
 export function sealRow(
@@ -33,4 +34,4 @@ export function run(
   api: Api,
   opts: RunOptions,
   keys: { current?: string; previous?: string },
-): Promise<{ code: number; counts: Record<string, number>; refusal: string | null }>;
+): Promise<{ code: number; counts: Record<string, number>; refusal: string | null; kid: string | null; previous_kid: string | null }>;

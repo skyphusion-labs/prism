@@ -17,6 +17,8 @@
 //   PCP_KEY_ENCRYPTION_KEY=<base64> [PCP_KEY_ENCRYPTION_KEY_PREVIOUS=<base64>] \
 //   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
 //     node scripts/pcp-key-encrypt-rows.mjs --d1 <database uuid> [--rewrap] [--dry-run] [--limit 200]
+// Run --dry-run first. The script refuses when the database holds sealed rows and none is under the
+// kid of your key (a wrong key), and prints the kid it derived: match it to the Worker's /health/deep.
 // --limit bounds rows examined per run (default 200, max 5000); re-run until it reports 0 remaining.
 // Token needs D1 Edit. Exit: 0 nothing left to seal; 1 rows remain or were skipped; 2 refused.
 
@@ -30,13 +32,23 @@ const FIELDS = [
   { field: "provisioned_control_plane_key", enc: "provisioned_control_plane_key_enc" },
 ];
 
-const b64 = (s) => Buffer.from(s.trim().replace(/-/g, "+").replace(/_/g, "/"), "base64");
+/**
+ * Strict base64 / base64url decode. Refuses anything the Worker's atob path (src/pcp-key-crypto.ts)
+ * would refuse, and a little more (whitespace, quotes, bad padding): a dirty value fails here, not
+ * as "invalid" in the Worker after every legacy key was already sealed under it.
+ */
+export function strictB64(s) {
+  const t = String(s ?? "").trim();
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(t)) return null;
+  if (t.includes("=") ? t.length % 4 !== 0 : t.length % 4 === 1) return null;
+  return Buffer.from(t.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+}
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
 
 export async function importKey(raw) {
   if (!raw?.trim()) return null;
-  const bytes = b64(raw);
-  if (bytes.length !== 32) throw new Error("key must be 32 bytes, base64");
+  const bytes = strictB64(raw);
+  if (!bytes || bytes.length !== 32) throw new Error("key must be 32 bytes, base64");
   const digest = Buffer.from(await subtle.digest("SHA-256", bytes));
   return { kid: digest.subarray(0, 4).toString("hex"), key: await subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]) };
 }
@@ -129,18 +141,42 @@ export function client({ token, accountId, fetchImpl = fetch }) {
   };
 }
 
+const PLAIN = `prefs_json LIKE '%"control_plane_key":%'`;
+
 /** The run. Returns { code, counts, refusal }. Never logs a key, id or value. */
 export async function run(api, opts, keys) {
-  const counts = { examined: 0, sealed: 0, rewrapped: 0, conflicts: 0, unreadable: 0, remaining: 0 };
+  const counts = { examined: 0, sealed: 0, rewrapped: 0, conflicts: 0, unreadable: 0, remaining: 0, remaining_old_kid: 0, unreadable_rows: 0 };
   const current = await importKey(keys.current);
-  if (!current) return { code: 2, counts, refusal: "PCP_KEY_ENCRYPTION_KEY is required" };
+  if (!current) return { code: 2, counts, refusal: "PCP_KEY_ENCRYPTION_KEY is required", kid: null, previous_kid: null };
   const previous = await importKey(keys.previous);
-  const where = opts.rewrap
-    ? `(prefs_json LIKE '%"control_plane_key":%' OR prefs_json LIKE '%control_plane_key_enc%') AND user_email > ?`
-    : `prefs_json LIKE '%"control_plane_key":%' AND user_email > ?`;
+  const info = { kid: current.kid, previous_kid: previous?.kid ?? null };
+  const tag = (e) => `pcpk1.${e.kid}.`;
+  const known = [current, ...(previous ? [previous] : [])];
+  const n = async (sql, params = []) => Number((await api.query(opts.d1, sql, params)).results[0]?.n ?? 0);
+  // Rows holding an envelope under neither known kid: nothing here can open them.
+  let strip = "prefs_json";
+  for (let i = 0; i < known.length; i++) strip = `REPLACE(${strip}, ?, '')`;
+  const unreadableSql = `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%pcpk1.%'`;
+  const knownTags = known.map(tag);
+
+  // Refuse before the first write when the database already holds envelopes and none is under
+  // a key this script holds: a wrong or stale PCP_KEY_ENCRYPTION_KEY would seal every legacy key
+  // out of the deployed Worker's reach (prism#281 review F3). Run --dry-run first.
+  const envelopes = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE prefs_json LIKE '%pcpk1.%'`);
+  if (envelopes > 0) {
+    const mine = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE ${known.map(() => "prefs_json LIKE ?").join(" OR ")}`, knownTags.map((t) => `%${t}%`));
+    if (mine === 0) {
+      return { code: 2, counts, refusal: "the database holds sealed rows, none under the kid of the key you gave; this is not the deployed key", ...info };
+    }
+  }
+
+  // Only rows that still need work: a plain key, or (with --rewrap) an envelope under the previous
+  // kid. Rows already under the current kid never match, so repeated runs converge.
+  const needs = opts.rewrap && previous ? `(${PLAIN} OR prefs_json LIKE ?)` : PLAIN;
+  const needsParams = opts.rewrap && previous ? [`%${tag(previous)}%`] : [];
   let cursor = "";
   while (counts.examined < opts.limit) {
-    const r = await api.query(opts.d1, `SELECT user_email, prefs_json FROM user_prefs WHERE ${where} ORDER BY user_email LIMIT ?`, [cursor, Math.min(50, opts.limit - counts.examined)]);
+    const r = await api.query(opts.d1, `SELECT user_email, prefs_json FROM user_prefs WHERE ${needs} AND user_email > ? ORDER BY user_email LIMIT ?`, [...needsParams, cursor, Math.min(50, opts.limit - counts.examined)]);
     if (!r.results.length) break;
     for (const row of r.results) {
       cursor = String(row.user_email);
@@ -154,10 +190,14 @@ export async function run(api, opts, keys) {
       else counts.conflicts++;
     }
   }
-  const left = await api.query(opts.d1, `SELECT COUNT(*) AS n FROM user_prefs WHERE prefs_json LIKE '%"control_plane_key":%'`);
-  counts.remaining = Number(left.results[0]?.n ?? 0);
-  const ok = counts.conflicts === 0 && counts.unreadable === 0 && (opts.dryRun || counts.remaining === 0);
-  return { code: ok ? 0 : 1, counts, refusal: null };
+  counts.remaining = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE ${PLAIN}`);
+  if (previous) counts.remaining_old_kid = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE prefs_json LIKE ?`, [`%${tag(previous)}%`]);
+  counts.unreadable_rows = await n(unreadableSql, knownTags);
+  // Exit 0 only when nothing is left to do: no plain rows, no rows under the previous kid
+  // (so it is safe to drop that key), no unreadable rows, no conflicts.
+  const done = counts.remaining === 0 && counts.remaining_old_kid === 0 && counts.unreadable_rows === 0;
+  const ok = counts.conflicts === 0 && counts.unreadable === 0 && (opts.dryRun || done);
+  return { code: ok ? 0 : 1, counts, refusal: null, ...info };
 }
 
 async function main() {
@@ -181,7 +221,7 @@ async function main() {
     console.error(`pcp-key-encrypt-rows: ${e.message}`);
     process.exit(2);
   }
-  console.log(`@event pcp_key_encrypt.result ${JSON.stringify({ dry_run: opts.dryRun, code: r.code, ...r.counts })}`);
+  console.log(`@event pcp_key_encrypt.result ${JSON.stringify({ dry_run: opts.dryRun, code: r.code, kid: r.kid, previous_kid: r.previous_kid, ...r.counts })}`);
   if (r.refusal) console.error(`REFUSED: ${r.refusal}`);
   process.exit(r.code);
 }

@@ -32,6 +32,8 @@ export interface HealthCheckResult {
   /** pcp_key_encryption only (prism#281): row counts, never a value. */
   sealed_rows?: number;
   plain_rows?: number;
+  /** Rows with a sealed key under a kid this Worker does not hold (cannot be opened). */
+  unreadable_rows?: number;
 }
 
 export async function handleHealthDeep(env: Env): Promise<Response> {
@@ -115,7 +117,8 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
         : { ok: true, latency_ms: 0, configured: mode === "on" };
   }
 
-  // pcp_ key encryption (prism#281). Red when the sealing key is set but unusable, or when
+  // pcp_ key encryption (prism#281). plain_rows counts legacy user-entered plain keys only
+  // (no code writes a plain provisioned key). Red when the sealing key is set but unusable, or when
   // sealed rows exist and no key can open them (those users' keys fail closed). Counts only.
   {
     const t0 = Date.now();
@@ -127,11 +130,22 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
            COALESCE(SUM(prefs_json LIKE '%"control_plane_key":%'), 0) AS plain
          FROM user_prefs`,
       ).first<{ sealed: number; plain: number }>();
+      // Envelopes under neither the current nor the previous kid. With no usable current key, every sealed row.
+      const kids = [cfg.current?.kid, cfg.previous?.kid].filter((x): x is string => !!x);
+      let strip = "prefs_json";
+      for (let i = 0; i < kids.length; i++) strip = `REPLACE(${strip}, ?, '')`;
+      const unread = await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%pcpk1.%'`,
+      )
+        .bind(...kids.map((k) => `pcpk1.${k}.`))
+        .first<{ n: number }>();
+      const unreadable = Number(unread?.n ?? 0);
       const sealed = Number(counts?.sealed ?? 0);
       const plain = Number(counts?.plain ?? 0);
       let error: string | undefined;
       if (cfg.status === "invalid") error = cfg.problem;
       else if (cfg.status === "unset" && sealed > 0) error = `${sealed} sealed row(s) cannot be read: PCP_KEY_ENCRYPTION_KEY is not set`;
+      else if (unreadable > 0) error = `${unreadable} row(s) hold a sealed key under a key id this Worker does not hold`;
       else if (cfg.problem && cfg.status === "ok" && sealed > 0) error = cfg.problem;
       checks.pcp_key_encryption = {
         ok: !error,
@@ -139,6 +153,7 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
         configured: cfg.status === "ok",
         sealed_rows: sealed,
         plain_rows: plain,
+        unreadable_rows: unreadable,
         ...(error ? { error } : {}),
       };
     } catch (err) {

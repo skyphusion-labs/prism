@@ -224,7 +224,7 @@ describe("provisioned key (the prism#263 seam)", () => {
 });
 
 describe("/health/deep pcp_key_encryption", () => {
-  async function check(): Promise<{ ok: boolean; error?: string; sealed_rows?: number; plain_rows?: number; configured?: boolean }> {
+  async function check(): Promise<{ ok: boolean; error?: string; sealed_rows?: number; plain_rows?: number; unreadable_rows?: number; configured?: boolean }> {
     const body = (await (await handleHealthDeep(env)).json()) as { checks: Record<string, never> };
     return body.checks.pcp_key_encryption as never;
   }
@@ -242,6 +242,19 @@ describe("/health/deep pcp_key_encryption", () => {
     const c = await check();
     expect(c.ok).toBe(false);
     expect(c.error).toMatch(/cannot be read/);
+  });
+
+  it("F2: goes red when a sealed row is under a kid the Worker does not hold, green again with the previous key", async () => {
+    const third = k();
+    anyEnv.PCP_KEY_ENCRYPTION_KEY = third;
+    await saveUserPrefs(env, U1, { control_plane_key: PCP });
+    anyEnv.PCP_KEY_ENCRYPTION_KEY = TEST_KEY;
+    await saveUserPrefs(env, U2, { control_plane_key: PCP2 });
+    const c = await check();
+    expect(c).toMatchObject({ ok: false, unreadable_rows: 1, sealed_rows: 2 });
+    expect(c.error).toMatch(/key id/);
+    anyEnv.PCP_KEY_ENCRYPTION_KEY_PREVIOUS = third;
+    expect(await check()).toMatchObject({ ok: true, unreadable_rows: 0 });
   });
 
   it("goes red on a short key, and stays green with no key and no sealed rows (self-host)", async () => {
