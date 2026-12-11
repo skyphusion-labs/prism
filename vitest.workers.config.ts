@@ -37,6 +37,8 @@ export default defineConfig({
           AI: {},
           VEC: {},
           LONGRUN: {},
+          // prism#281: sealing key for stored pcp_ keys (test-only value, 32 bytes base64).
+          PCP_KEY_ENCRYPTION_KEY: Buffer.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345").toString("base64"),
         },
         // STT_SESSION is a REAL Durable Object here, not a JSON stub, mirroring
         // the [[durable_objects.bindings]] block in wrangler.example.toml

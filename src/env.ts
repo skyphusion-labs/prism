@@ -65,6 +65,14 @@ export interface Env {
    */
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
+  /**
+   * prism#281: 32 random bytes, base64, that seal stored pcp_ keys (AES-256-GCM). A Worker
+   * secret used for nothing else (`wrangler secret put PCP_KEY_ENCRYPTION_KEY`). Unset or the
+   * wrong length: storing a pcp_ key is refused, and an encrypted row reads as no key.
+   * PCP_KEY_ENCRYPTION_KEY_PREVIOUS is the old key during a rotation (readable, re-sealed on read).
+   */
+  PCP_KEY_ENCRYPTION_KEY?: string;
+  PCP_KEY_ENCRYPTION_KEY_PREVIOUS?: string;
   GATEWAY_ID?: string;
   // v0.164.0: optional on the worker when running in public demo mode; each
   // user may store their own gateway slug in D1 user_prefs instead.

@@ -5,6 +5,7 @@
 
 import type { Env } from "../env";
 import { loadUserPrefs, saveUserPrefs, type UserPrefsJson } from "../user-prefs";
+import { PcpKeyUnavailableError } from "../pcp-key-crypto";
 import {
   isValidGatewayId,
   loadGatewayStatus,
@@ -25,13 +26,18 @@ function controlPlaneStatus(prefs: UserPrefsJson | null, env: Env) {
     // Display-only origin (from worker config / default); not editable by the user.
     control_plane_url: cp?.baseUrl ?? DEFAULT_CONTROL_PLANE_URL,
     control_plane_key_set: !!prefs?.control_plane_key?.trim(),
+    // Preview is for the key the USER typed. A provisioned key (prism#281) is
+    // never returned or previewed: only whether one exists.
     control_plane_key_preview: maskSecret(prefs?.control_plane_key),
+    control_plane_provisioned: !!prefs?.provisioned_control_plane_key?.trim(),
+    // A sealed key exists but cannot be opened (encryption key missing or rotated away).
+    control_plane_key_unreadable: !!prefs?.control_plane_key_unreadable,
   };
 }
 
 export async function handlePrefsGet(request: Request, env: Env): Promise<Response> {
   const userEmail = await getUserEmail(request, env);
-  const prefs = await loadUserPrefs(env.DB, userEmail);
+  const prefs = await loadUserPrefs(env, userEmail);
   const status = await loadGatewayStatus(env, userEmail);
   return json({
     account_id: status.account_id,
@@ -121,7 +127,22 @@ export async function handlePrefsPatch(request: Request, env: Env): Promise<Resp
     );
   }
 
-  const merged = await saveUserPrefs(env.DB, userEmail, patch);
+  let merged: UserPrefsJson;
+  try {
+    merged = await saveUserPrefs(env, userEmail, patch);
+  } catch (err) {
+    if (err instanceof PcpKeyUnavailableError) {
+      // Fail closed (prism#281): never store a pcp_ key in plain text.
+      return json(
+        {
+          error: "Storing a control-plane key is unavailable on this deployment right now.",
+          code: "pcp_key_encryption_unavailable",
+        },
+        { status: 503 },
+      );
+    }
+    throw err;
+  }
   const status = await loadGatewayStatus(env, userEmail);
   return json({
     account_id: status.account_id,

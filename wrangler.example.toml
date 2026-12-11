@@ -188,6 +188,13 @@ enabled = true
 # Users store only a pcp_ key in prefs; origin is NOT user-set (SSRF).
 # Default allowlisted host is play-proxy.skyphusion.org. Do NOT add another
 # commented vars header (CI uncomments every "# [vars]" line and TOML breaks).
+# Stored pcp_ keys are sealed at rest (AES-256-GCM, prism#281). The sealing key is a Worker
+# SECRET, never a var, used for nothing else: 32 random bytes, base64.
+#   openssl rand -base64 32 | npx wrangler secret put PCP_KEY_ENCRYPTION_KEY
+# Unset: storing a pcp_ key is refused (503). Rotation: move the old value to
+# PCP_KEY_ENCRYPTION_KEY_PREVIOUS, put the new one in PCP_KEY_ENCRYPTION_KEY; rows
+# re-seal on read. Rows saved before this release are sealed on first access, or all
+# at once with scripts/pcp-key-encrypt-rows.mjs (see MIGRATIONS.md).
 # CONTROL_PLANE_URL = "https://play-proxy.skyphusion.org"
 # CONTROL_PLANE_ALLOW_LOCALHOST = "true"
 # RAG retrieval filtered by user in Vectorize (fleet-chezmoi#1636). Off unless
