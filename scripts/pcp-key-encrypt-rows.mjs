@@ -142,7 +142,7 @@ export function client({ token, accountId, fetchImpl = fetch }) {
 }
 
 const ENV_ANCHOR = '_enc":"pcpk1.';
-const PLAIN = `prefs_json LIKE '%"control_plane_key":%'`;
+const PLAIN = `(prefs_json LIKE '%"control_plane_key":%' OR prefs_json LIKE '%"provisioned_control_plane_key":%')`;
 
 /** The run. Returns { code, counts, refusal }. Never logs a key, id or value. */
 export async function run(api, opts, keys) {

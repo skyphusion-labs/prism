@@ -21,6 +21,7 @@ import {
   handleLogin,
   handleLogout,
   handleAccountDelete,
+  handleAccountProvision,
   botCheckWidgetEnabled,
 } from "./auth";
 import { json } from "./routes/shared";
@@ -143,6 +144,9 @@ export default {
     // Session-authed account deletion (password re-entry enforced in handler).
     if (url.pathname === "/api/account" && request.method === "DELETE") {
       return handleAccountDelete(request, env);
+    }
+    if (url.pathname === "/api/account/provision" && request.method === "POST") {
+      return handleAccountProvision(request, env);
     }
 
     if (url.pathname === "/api/models" && request.method === "GET") {

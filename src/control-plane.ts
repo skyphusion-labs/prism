@@ -81,6 +81,18 @@ export function allowlistedControlPlaneOrigin(
 }
 
 /**
+ * The allowlisted control-plane origin from worker config (or the default host), or null.
+ * NEVER from user prefs. Shared by chat and by the signup / close calls (prism#263).
+ */
+export function controlPlaneOriginFromEnv(
+  env?: Pick<Env, "CONTROL_PLANE_URL" | "CONTROL_PLANE_ALLOW_LOCALHOST">,
+): string | null {
+  const allowLocalhost = (env?.CONTROL_PLANE_ALLOW_LOCALHOST ?? "").trim() === "true";
+  const configured = (env?.CONTROL_PLANE_URL ?? "").trim() || DEFAULT_CONTROL_PLANE_URL;
+  return allowlistedControlPlaneOrigin(configured, { allowLocalhost });
+}
+
+/**
  * Resolve control-plane credentials.
  * URL comes from env (or default allowlisted host), NEVER from user prefs.
  */
@@ -88,13 +100,15 @@ export function resolveControlPlane(
   prefs: UserPrefsJson | null,
   env?: Pick<Env, "CONTROL_PLANE_URL" | "CONTROL_PLANE_ALLOW_LOCALHOST">,
 ): ControlPlaneCredentials | null {
+  // A key the USER entered that cannot be opened must not fall through to the provisioned
+  // key: the billing account would change with no word (prism#263 F4). No credentials; the
+  // chat gate answers with `control_plane_key_unreadable` instead of picking another account.
+  if (prefs?.control_plane_user_key_unreadable) return null;
   // User-entered key wins; else the playground-provisioned one (prism#281, separate field).
   const key = prefs?.control_plane_key?.trim() || prefs?.provisioned_control_plane_key?.trim() || "";
   if (!key || !looksLikeClientKey(key)) return null;
 
-  const allowLocalhost = (env?.CONTROL_PLANE_ALLOW_LOCALHOST ?? "").trim() === "true";
-  const configured = (env?.CONTROL_PLANE_URL ?? "").trim() || DEFAULT_CONTROL_PLANE_URL;
-  const base = allowlistedControlPlaneOrigin(configured, { allowLocalhost });
+  const base = controlPlaneOriginFromEnv(env);
   if (!base) return null;
   return { baseUrl: base, clientKey: key };
 }

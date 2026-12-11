@@ -14,6 +14,8 @@ export const REQUIRED_D1_TABLES = [
   "users",
   "sessions",
   "auth_attempts",
+  // prism#263: pending plane account closes (migration 0009).
+  "plane_close_pending",
 ] as const;
 
 export async function probeD1Schema(db: D1Database): Promise<{ ok: boolean; missing: string[] }> {

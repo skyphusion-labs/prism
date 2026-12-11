@@ -31,6 +31,12 @@ import { checkRateLimit, resetRateLimit } from "./rate-limit";
 import { botCheckConfigured, botCheckMode, verifyTurnstile } from "./bot-check";
 import { limitKeyForIp } from "./client-ip";
 import { recordSignup } from "./funnel";
+import {
+  closePlaneAccountForDeletion,
+  drainPendingCloses,
+  planeSignupMode,
+  provisionPlaneAccount,
+} from "./plane-signup";
 
 export type AuthMode = "public" | "access";
 
@@ -206,6 +212,12 @@ export async function handleSignup(request: Request, env: Env): Promise<Response
   // prism#259: counted only after the INSERT succeeded; a counter error never fails signup.
   await recordSignup(env);
 
+  // prism#263: a plane account for this user, behind the gate in src/plane-signup.ts (bot check
+  // passed on THIS row, credential set, encryption healthy). Any answer but 201 means no plane
+  // account; signup still succeeds and BYOK still works. Both calls are bounded and never throw.
+  // The pending-close retry rides here because this is a write path and prism has no cron.
+  await Promise.all([provisionPlaneAccount(env, id), drainPendingCloses(env)]);
+
   const token = await createSession(env.DB, id);
   return json(
     { user: { username } },
@@ -255,6 +267,9 @@ export async function handleLogin(request: Request, env: Env): Promise<Response>
   // toward the cap (the limiter targets failed floods, per the design).
   await resetRateLimit(env.DB, bucketKey);
 
+  // prism#263: bounded opportunistic retry of pending plane closes (no cron).
+  await drainPendingCloses(env);
+
   const token = await createSession(env.DB, row.id);
   return json(
     { user: { username: row.username } },
@@ -296,8 +311,59 @@ export async function handleAccountDelete(request: Request, env: Env): Promise<R
     return json({ error: "Password confirmation failed." }, { status: 403 });
   }
 
+  // prism#263 (ernst D6): tell the plane BEFORE the local cascade. Never blocks or fails the
+  // deletion; if the plane cannot be told, a pending row (usr_ id and a date) is kept for retry.
+  await closePlaneAccountForDeletion(env, id);
+
   await cascadeDeleteUserData(env, id);
   return json({ ok: true }, { headers: { "set-cookie": clearSessionCookie() } });
+}
+
+// The action the provisioning widget is rendered with. Distinct from "signup" so a token minted
+// for signup can not be replayed here.
+export const PROVISION_ACTION = "provision";
+const PROVISION_LIMIT = 5;
+const PROVISION_WINDOW = 60 * 60; // 5 attempts an hour per account
+
+// POST /api/account/provision {turnstile_token}. Session-authed, public mode. The path for an
+// existing account (made before the bot check, or while the plane door was closed) to get a plane
+// account later (prism#263, ernst D7): a FRESH Turnstile pass is verified first and recorded in
+// users.bot_checked_at, then the same gate and call as signup run. 200 with provisioned:false
+// and a reason when no plane account was made; BYOK is unaffected either way.
+export async function handleAccountProvision(request: Request, env: Env): Promise<Response> {
+  if (authMode(env) !== "public") {
+    return json({ error: "Provisioning is only available on the public deployment." }, { status: 403 });
+  }
+  const id = await resolveIdentity(request, env);
+  if (!id) return json({ error: "Authentication required.", code: "unauthenticated" }, { status: 401 });
+
+  let body: { turnstile_token?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  // Nothing to provision against: say so before spending a Turnstile token or a rate-limit slot.
+  if (planeSignupMode(env) !== "on") {
+    return json({ provisioned: false, reason: "unavailable" });
+  }
+  if (!(await checkRateLimit(env.DB, `provision:${id}`, PROVISION_LIMIT, PROVISION_WINDOW))) {
+    return json({ error: "Too many attempts. Try again later." }, { status: 429 });
+  }
+  const check = await verifyTurnstile(env, body.turnstile_token, new URL(request.url).hostname, PROVISION_ACTION);
+  if (!check.ok) {
+    if (check.reason === "unavailable") {
+      return json({ error: "Could not verify the bot check. Try again.", code: "bot_check_unavailable" }, { status: 503 });
+    }
+    return json({ error: "Bot check failed. Reload the check and try again.", code: "bot_check_failed" }, { status: 403 });
+  }
+  await env.DB.prepare(`UPDATE users SET bot_checked_at = datetime('now') WHERE id = ?`).bind(id).run();
+
+  const result = await provisionPlaneAccount(env, id);
+  return json({
+    provisioned: result.status === "provisioned",
+    ...(result.status === "provisioned" ? {} : { reason: result.reason }),
+  });
 }
 
 // Full account cascade. D1 has no FK enforcement, so ownership is unwound in

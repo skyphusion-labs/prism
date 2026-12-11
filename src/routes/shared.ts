@@ -179,6 +179,18 @@ export async function requireInferenceBackend(
   opts?: { requireCfToken?: boolean },
 ): Promise<InferenceBackend | Response> {
   const prefs = await loadUserPrefs(env, userEmail);
+  // The user's own control-plane key is sealed and cannot be opened (prism#263 F4). Stop here:
+  // falling through to the provisioned key or to BYOK would move the bill without notice.
+  if (prefs?.control_plane_user_key_unreadable) {
+    return json(
+      {
+        error:
+          "Your saved control-plane key cannot be read right now. Re-enter it under Account, or clear it, to continue.",
+        code: "control_plane_key_unreadable",
+      },
+      { status: 412 },
+    );
+  }
   // Control-plane key intentionally replaces gateway BYOK for chat: the proxy
   // holds host credentials. Gateway token is not required when CP is active.
   const cp = resolveControlPlane(prefs, env);

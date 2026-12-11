@@ -73,6 +73,14 @@ export interface Env {
    */
   PCP_KEY_ENCRYPTION_KEY?: string;
   PCP_KEY_ENCRYPTION_KEY_PREVIOUS?: string;
+  /**
+   * prism#263: the `pcs_` playground credential for the control plane's web signup door
+   * (`POST /v1/signup`, `POST /v1/signup/close`). A Worker SECRET (`wrangler secret put
+   * PLANE_SIGNUP_CREDENTIAL`), never a var, never logged. Unset: no plane account is ever
+   * created and account deletion calls nothing. Set without the Turnstile bot check fully
+   * configured: still no plane call, and /health/deep reports it (ernst D2).
+   */
+  PLANE_SIGNUP_CREDENTIAL?: string;
   GATEWAY_ID?: string;
   // v0.164.0: optional on the worker when running in public demo mode; each
   // user may store their own gateway slug in D1 user_prefs instead.

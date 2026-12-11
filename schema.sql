@@ -392,3 +392,12 @@ CREATE TABLE IF NOT EXISTS csp_report_buckets (
   dropped      INTEGER NOT NULL DEFAULT 0,
   window_start TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- prism#263: plane account closes that could not be delivered at account deletion. The usr_ id
+-- and a date, NOTHING else (no username, no key, no prefs): the privacy notice says so. Retried
+-- a few rows at a time on signup and login (prism has no cron); a row goes on a 200 or 404 from
+-- the plane. Existing databases get it from migrations/0009_plane_close_pending.sql.
+CREATE TABLE IF NOT EXISTS plane_close_pending (
+  user_id    TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
