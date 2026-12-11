@@ -78,8 +78,11 @@ Change `wrangler.example.toml`.
 It does not overwrite an existing file.
 
 `schema.sql` is for a fresh database only.
-Upgrade an existing database with the `migrate-v*.sql` files.
-Steps are in the changelog and [README.md](README.md).
+Upgrade an existing database with the numbered files in `migrations/`.
+Apply them with `npx wrangler d1 migrations apply skyphusion-llm --remote`.
+The deploy workflow applies them before it deploys.
+The old `migrate-v*.sql` files are only for very old versions.
+Steps are in [MIGRATIONS.md](MIGRATIONS.md) and the changelog.
 Do not run `schema.sql` again on a populated database.
 
 The pull request flow is [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,3 +1,48 @@
+## v1.7.0
+
+MINOR: playground signup gains a Cloudflare Turnstile bot check (#280), stored `pcp_` control plane keys are sealed at rest (#281), and public-mode signup can provision a control plane account (#263). Part of PRISM-E1 Sprint 3 (#251).
+
+SemVer. Two migrations (0008, 0009), two new Worker secrets, one new var. Every new feature is off until its secret or var is set, so an instance that sets nothing keeps v1.6.0 behaviour, except that a stored `pcp_` key needs `PCP_KEY_ENCRYPTION_KEY` (see below).
+
+### Upgrade (deployer steps, in order)
+
+1. **Set the sealing key BEFORE the new Worker.** `openssl rand -base64 32 | npx wrangler secret put PCP_KEY_ENCRYPTION_KEY`. Keep a copy in escrow; it is used for nothing else. Without it, saving a `pcp_` key answers 503 `pcp_key_encryption_unavailable`. play.skyphusion.org: already set (escrow crew-secrets#363).
+2. **Apply the migrations BEFORE the new Worker.** The deploy workflow does this. By hand: `npx wrangler d1 migrations apply skyphusion-llm --remote`. That applies `migrations/0008_signup_bot_check.sql` (`users.bot_checked_at`) and `migrations/0009_plane_close_pending.sql` (`plane_close_pending`). A Worker deployed ahead of 0008 fails every signup; ahead of 0009, `/health/deep` `d1_schema` goes red.
+3. **Deploy**, then read `/health` (version `1.7.0`) and `/health/deep`.
+4. **Seal existing plain rows** in one bounded pass (a SQL migration cannot, it has no key). Run `--dry-run` first and check that the `kid` it prints matches `kid` on the `pcp_key_encryption` check of `/health/deep`:
+   `PCP_KEY_ENCRYPTION_KEY=... CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/pcp-key-encrypt-rows.mjs --d1 <database uuid> --dry-run`
+   Then run it without `--dry-run`, again until it exits 0. Rows also seal lazily when their user next loads or saves prefs.
+5. **Optional, Turnstile:** set BOTH `TURNSTILE_SECRET_KEY` (secret) and `TURNSTILE_SITE_KEY` (var). Exactly one set refuses signup (503 `bot_check_misconfigured`) and turns `/health/deep` `bot_check` red.
+6. **Optional, plane account at signup:** set `PLANE_SIGNUP_CREDENTIAL` (a `pcs_` credential from the plane operator). It does nothing unless Turnstile is fully configured and `pcp_key_encryption` is healthy; with the credential set and Turnstile off, `/health/deep` `plane_signup` reads red. play.skyphusion.org does NOT set it in this release: prism#303 and prism#304 land first.
+
+Full detail per change is in `MIGRATIONS.md` (the v1.7.0 entries).
+
+### Turnstile bot check on signup (#300)
+
+`POST /api/auth/signup` in public mode runs, in order: rate limit, Turnstile siteverify, username lookup. It fails closed: a missing token, a network error, `success:false`, a wrong `hostname` or a wrong `action` leaves no user row. The signup rate limit keys an IPv6 client on its /64. `users.bot_checked_at` records when the check passed (NULL means no check ran).
+
+### `pcp_` keys sealed at rest (#301)
+
+Stored `pcp_` keys move from plain text in `user_prefs.prefs_json` to AES-256-GCM envelopes, bound to the user and field. Rotation is supported with `PCP_KEY_ENCRYPTION_KEY_PREVIOUS` and `--rewrap`. `/health/deep` check `pcp_key_encryption` reports row counts only, never a value. A D1 read alone yields no key; a Cloudflare account compromise (D1 plus Worker secrets) still yields all. Loss of the key means sealed keys cannot be opened: users re-enter theirs and provisioned keys are re-minted.
+
+### Control plane account at signup (#302)
+
+With the gate above met, public-mode signup asks the control plane for a web-door account and stores the returned `pcp_` key sealed. Account deletion tells the plane, and retries from `plane_close_pending` when the plane cannot be reached. A user-entered key that cannot be opened now answers chat with 412 `control_plane_key_unreadable` instead of falling back to the provisioned key or BYOK. Every `user_prefs` save is a compare-and-set. Known limits, open before the credential is set on prod: prism#303 (a concurrent provision can keep a revoked plane key) and prism#304 (the close drain can block login).
+
+Also shipped: `google/imagen-4` dropped from the catalog, retired upstream (#298); `@types/node` bump (#296).
+
+### Code
+
+- `src/bot-check.ts`, `src/client-ip.ts`, `src/auth.ts`, `src/csp.ts`, `public/app.js`, `public/index.html` (Turnstile widget)
+- `src/pcp-key-crypto.ts`, `src/user-prefs.ts`, `src/routes/prefs.ts`, `src/pcp-key-health.ts`, `scripts/pcp-key-encrypt-rows.mjs` (+ `.d.mts`)
+- `src/plane-signup.ts`, `src/control-plane.ts`, `src/gateway-credentials.ts`, `src/routes/shared.ts`, `src/routes/health.ts`, `src/health-schema.ts`, `src/env.ts`, `src/index.ts`
+- `src/models.ts` (imagen-4 removed)
+- `migrations/0008_signup_bot_check.sql`, `migrations/0009_plane_close_pending.sql`, `schema.sql`
+- `wrangler.example.toml`, `MIGRATIONS.md`, `README.md`, `AGENTS.md`
+- `package.json`, `packages/create-prism/package.json`, `package-lock.json` 1.6.0 -> 1.7.0; `src/version.ts` VERSION
+
+Typecheck clean; tests: 58 files, 771 passed (`npx vitest run`).
+
 ## v1.6.0
 
 MINOR: the UI shows the cost of each chat reply and of the whole conversation, and media outputs carry a stored cost estimate (#260, #261). Part of PRISM-E1 Sprint 2 (#251).
