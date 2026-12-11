@@ -257,6 +257,19 @@ describe("/health/deep pcp_key_encryption", () => {
     expect(await check()).toMatchObject({ ok: true, unreadable_rows: 0 });
   });
 
+  it("N1: a cf_aig_token containing pcpk1. is not an envelope: health stays green; kid ids are reported", async () => {
+    await saveUserPrefs(env, U1, { cf_aig_token: 'x"_enc":"pcpk1.zz.pcpk1.deadbeef.a.b' });
+    await saveUserPrefs(env, U2, { control_plane_key: PCP });
+    const c = (await check()) as { ok: boolean; unreadable_rows?: number; sealed_rows?: number; kid?: string | null; previous_kid?: string | null };
+    expect(c).toMatchObject({ ok: true, unreadable_rows: 0, sealed_rows: 1 });
+    expect(c.kid).toMatch(/^[0-9a-f]{8}$/);
+    expect(c.previous_kid).toBeNull();
+    // Control: with the token row alone and no key, still green (no sealed rows).
+    await env.DB.prepare(`DELETE FROM user_prefs WHERE user_email = ?`).bind(U2).run();
+    delete anyEnv.PCP_KEY_ENCRYPTION_KEY;
+    expect((await check()).ok).toBe(true);
+  });
+
   it("goes red on a short key, and stays green with no key and no sealed rows (self-host)", async () => {
     anyEnv.PCP_KEY_ENCRYPTION_KEY = randomBytes(8).toString("base64");
     expect((await check()).ok).toBe(false);

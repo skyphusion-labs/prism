@@ -141,6 +141,7 @@ export function client({ token, accountId, fetchImpl = fetch }) {
   };
 }
 
+const ENV_ANCHOR = '_enc":"pcpk1.';
 const PLAIN = `prefs_json LIKE '%"control_plane_key":%'`;
 
 /** The run. Returns { code, counts, refusal }. Never logs a key, id or value. */
@@ -150,19 +151,21 @@ export async function run(api, opts, keys) {
   if (!current) return { code: 2, counts, refusal: "PCP_KEY_ENCRYPTION_KEY is required", kid: null, previous_kid: null };
   const previous = await importKey(keys.previous);
   const info = { kid: current.kid, previous_kid: previous?.kid ?? null };
-  const tag = (e) => `pcpk1.${e.kid}.`;
+  // Anchored on the JSON key: a user-controlled value (cf_aig_token) can contain `pcpk1.` but
+  // JSON.stringify escapes its quotes, so it can never contain `_enc":"pcpk1.` (prism#281 review N1).
+  const tag = (e) => `${ENV_ANCHOR}${e.kid}.`;
   const known = [current, ...(previous ? [previous] : [])];
   const n = async (sql, params = []) => Number((await api.query(opts.d1, sql, params)).results[0]?.n ?? 0);
   // Rows holding an envelope under neither known kid: nothing here can open them.
   let strip = "prefs_json";
   for (let i = 0; i < known.length; i++) strip = `REPLACE(${strip}, ?, '')`;
-  const unreadableSql = `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%pcpk1.%'`;
+  const unreadableSql = `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%${ENV_ANCHOR}%'`;
   const knownTags = known.map(tag);
 
   // Refuse before the first write when the database already holds envelopes and none is under
   // a key this script holds: a wrong or stale PCP_KEY_ENCRYPTION_KEY would seal every legacy key
   // out of the deployed Worker's reach (prism#281 review F3). Run --dry-run first.
-  const envelopes = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE prefs_json LIKE '%pcpk1.%'`);
+  const envelopes = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE prefs_json LIKE '%${ENV_ANCHOR}%'`);
   if (envelopes > 0) {
     const mine = await n(`SELECT COUNT(*) AS n FROM user_prefs WHERE ${known.map(() => "prefs_json LIKE ?").join(" OR ")}`, knownTags.map((t) => `%${t}%`));
     if (mine === 0) {

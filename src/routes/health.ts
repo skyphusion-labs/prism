@@ -34,6 +34,9 @@ export interface HealthCheckResult {
   plain_rows?: number;
   /** Rows with a sealed key under a kid this Worker does not hold (cannot be opened). */
   unreadable_rows?: number;
+  /** Non-secret key ids (4 bytes of SHA-256 of the key); match to the script's printed kid. */
+  kid?: string | null;
+  previous_kid?: string | null;
 }
 
 export async function handleHealthDeep(env: Env): Promise<Response> {
@@ -135,9 +138,9 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
       let strip = "prefs_json";
       for (let i = 0; i < kids.length; i++) strip = `REPLACE(${strip}, ?, '')`;
       const unread = await env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%pcpk1.%'`,
+        `SELECT COUNT(*) AS n FROM user_prefs WHERE ${strip} LIKE '%_enc":"pcpk1.%'`,
       )
-        .bind(...kids.map((k) => `pcpk1.${k}.`))
+        .bind(...kids.map((k) => `_enc":"pcpk1.${k}.`))
         .first<{ n: number }>();
       const unreadable = Number(unread?.n ?? 0);
       const sealed = Number(counts?.sealed ?? 0);
@@ -154,6 +157,8 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
         sealed_rows: sealed,
         plain_rows: plain,
         unreadable_rows: unreadable,
+        kid: cfg.current?.kid ?? null,
+        previous_kid: cfg.previous?.kid ?? null,
         ...(error ? { error } : {}),
       };
     } catch (err) {

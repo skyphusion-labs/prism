@@ -133,7 +133,7 @@ function fakeD1(rows: Map<string, string>) {
     rows,
     async query(_db: string, sql: string, params: unknown[] = []) {
       log.push(sql);
-      const tags = (params as string[]).filter((p) => typeof p === "string" && p.startsWith("%pcpk1."));
+      const tags = (params as string[]).filter((p) => typeof p === "string" && p.startsWith('%_enc":"pcpk1.'));
       if (sql.startsWith("SELECT user_email")) {
         const lim = Number(params[params.length - 1]);
         const after = String(params[params.length - 2]);
@@ -153,11 +153,11 @@ function fakeD1(rows: Map<string, string>) {
       const all = [...rows.values()];
       let n: number;
       if (sql.includes("REPLACE(")) {
-        n = all.filter((j) => (params as string[]).reduce((acc, t) => acc.split(t).join(""), j).includes("pcpk1.")).length;
-      } else if (sql.includes("prefs_json LIKE ? OR") || (sql.includes("prefs_json LIKE ?") && !sql.includes("'%pcpk1.%'"))) {
+        n = all.filter((j) => (params as string[]).reduce((acc, t) => acc.split(t).join(""), j).includes('_enc":"pcpk1.')).length;
+      } else if (sql.includes("prefs_json LIKE ? OR") || (sql.includes("prefs_json LIKE ?") && !sql.includes("pcpk1.%'"))) {
         n = all.filter((j) => tags.some((t) => j.includes(t.slice(1, -1)))).length;
-      } else if (sql.includes("'%pcpk1.%'")) {
-        n = all.filter((j) => j.includes("pcpk1.")).length;
+      } else if (sql.includes("pcpk1.%'")) {
+        n = all.filter((j) => j.includes('_enc":"pcpk1.')).length;
       } else {
         n = all.filter((j) => j.includes('"control_plane_key":')).length;
       }
@@ -245,6 +245,19 @@ describe("scripts/pcp-key-encrypt-rows.mjs run()", () => {
     expect(r.code).toBe(2);
     expect(r.refusal).toMatch(/not the deployed key/);
     expect(rows).toEqual(before);
+  });
+
+  it("N1: a cf_aig_token containing pcpk1. is not an envelope (no refusal, no exit 1)", async () => {
+    const trap = JSON.stringify({ cf_aig_token: 'x"_enc":"pcpk1.zz.' + "pcpk1.deadbeef.a.b" });
+    // Only the trap row: nothing to seal, nothing unreadable, and no refusal.
+    const only = await run(fakeD1(new Map([["u1", trap]])), parseArgs(["--d1", "db", "--rewrap"]), { current: k(), previous: k() });
+    expect(only.code).toBe(0);
+    expect(only.counts.unreadable_rows).toBe(0);
+    // With a real plain row beside it: sealed, exit 0.
+    const rows = new Map([["u1", trap], ["u2", JSON.stringify({ control_plane_key: PCP })]]);
+    const r = await run(fakeD1(rows), parseArgs(["--d1", "db"]), { current: k() });
+    expect(r.code).toBe(0);
+    expect(r.counts.sealed).toBe(1);
   });
 
   it("prints the kid it derived, and it matches the Worker's", async () => {
