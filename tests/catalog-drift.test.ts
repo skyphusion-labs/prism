@@ -25,8 +25,8 @@ describe("extraction", () => {
     expect(extractEntryIds(cat).sort()).toEqual(["@cf/meta/a", "anthropic/claude-x", "grok/grok-1"]);
   });
   it("literal scan skips startsWith prefixes", () => {
-    const code = `if (m.startsWith("@cf/black-forest-labs/flux-2")) {} m === "@cf/black-forest-labs/flux-2-dev"; "google/imagen-4"`;
-    expect(extractLiteralIds(code, ["google"]).sort()).toEqual(["@cf/black-forest-labs/flux-2-dev", "google/imagen-4"]);
+    const code = `if (m.startsWith("@cf/black-forest-labs/flux-2")) {} m === "@cf/black-forest-labs/flux-2-dev"; "google/nano-banana-2"`;
+    expect(extractLiteralIds(code, ["google"]).sort()).toEqual(["@cf/black-forest-labs/flux-2-dev", "google/nano-banana-2"]);
   });
 });
 
@@ -66,9 +66,9 @@ describe("page check", () => {
   });
   it("missing when both variants redirect to ?unavailable=", async () => {
     const f = mk({
-      "google/imagen-4/": [302, "/ai/models/?unavailable=google%2Fimagen-4"],
+      "google/gone-model/": [302, "/ai/models/?unavailable=google%2Fgone-model"],
     });
-    expect(await checkPage("google/imagen-4", f)).toBe("missing");
+    expect(await checkPage("google/gone-model", f)).toBe("missing");
   });
   it("unknown, not passing, when the site keeps failing", async () => {
     expect(await checkPage("xai/grok-9", mk({}))).toBe("unknown");

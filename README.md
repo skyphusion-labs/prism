@@ -157,7 +157,7 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 | `google/gemini-4-hydrogen` | Google Gemini, binding |
 | `@cf/ibm-granite/granite-4.0-h-micro` | Workers AI |
 
-#### Image (23)
+#### Image (22)
 
 | Model id | Notes |
 | --- | --- |
@@ -165,7 +165,6 @@ One Worker, no framework, no build step beyond TypeScript. The interesting parts
 | `google/nano-banana-2` | Google UB |
 | `google/nano-banana-2-lite` | Google UB |
 | `google/nano-banana-2.1` | Google UB |
-| `google/imagen-4` | Google UB |
 | `openai/gpt-image-1.5` | OpenAI UB; transparent PNG needs `OPENAI_API_KEY` |
 | `openai/gpt-image-2` | OpenAI UB; transparent PNG needs `OPENAI_API_KEY` |
 | `recraft/recraftv4` | Recraft UB |

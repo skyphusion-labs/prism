@@ -220,7 +220,6 @@ export const MODELS: ModelEntry[] = [
   { id: "google/nano-banana-2-lite",                    label: "Nano Banana 2 Lite (Google)", group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
   // 2026-12 refresh: same { prompt, output_format: "png" } schema; google image path.
   { id: "google/nano-banana-2.1",                       label: "Nano Banana 2.1 (Google)",   group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
-  { id: "google/imagen-4",                              label: "Imagen 4 (Google)",          group: "Image Gen",            type: "image", capabilities: [], provider: "google" },
   // gpt-image-1.5 (v0.22.0). Opaque on CF proxy by default ({ prompt, quality,
   // size }; proxy 7003-rejects background/output_format). Optional OPENAI_API_KEY
   // BYOK (restored v0.174.0 after prism#93 / v0.166.0) for transparent PNG.
