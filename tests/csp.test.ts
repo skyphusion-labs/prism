@@ -37,7 +37,7 @@ describe("the header name is the enforcing one", () => {
       join(dirname(fileURLToPath(import.meta.url)), "../src/index.ts"),
       "utf8",
     );
-    expect(src).toContain("headers.set(CSP_HEADER, buildCspPolicy())");
+    expect(src).toContain("headers.set(CSP_HEADER, buildCspPolicy(undefined, {");
     expect(src).not.toContain('"content-security-policy-report-only"');
   });
 
@@ -445,5 +445,30 @@ describe("run_worker_first names the paths the documents are actually served at"
   it("still covers the root document", () => {
     const line = toml.split("\n").find((l) => l.trim().startsWith("run_worker_first"));
     expect(line).toContain('"/"');
+  });
+});
+
+// prism#280: the Turnstile widget needs one Cloudflare origin on three
+// directives, and only while the bot check is configured.
+describe("turnstile variant (prism#280)", () => {
+  const seg = (p: string, name: string): string | undefined =>
+    p.split("; ").find((d) => d.startsWith(`${name} `));
+  const T = "https://challenges.cloudflare.com";
+
+  it("is the unchanged baseline when the bot check is off", () => {
+    expect(buildCspPolicy("/api/csp-report", { turnstile: false })).toBe(buildCspPolicy());
+    expect(buildCspPolicy()).not.toContain("challenges.cloudflare.com");
+    expect(seg(buildCspPolicy(), "frame-src")).toBeUndefined();
+  });
+
+  it("adds the one origin to script-src, connect-src and frame-src only", () => {
+    const p = buildCspPolicy("/api/csp-report", { turnstile: true });
+    expect(seg(p, "script-src")).toBe(`script-src 'self' ${T}`);
+    expect(seg(p, "connect-src")).toBe(`connect-src 'self' ${T}`);
+    expect(seg(p, "frame-src")).toBe(`frame-src ${T}`);
+    const carrying = p.split("; ").filter((d) => d.includes("challenges.cloudflare.com"));
+    expect(carrying).toHaveLength(3);
+    expect(p).not.toContain("unsafe-inline");
+    expect(p).not.toContain("*");
   });
 });

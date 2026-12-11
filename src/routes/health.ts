@@ -5,6 +5,7 @@
 import type { Env } from "../env";
 import { probeD1Schema } from "../health-schema";
 import { VERSION } from "../version";
+import { botCheckMode } from "../bot-check";
 import { json } from "./shared";
 
 // ---------- Health checks ----------
@@ -25,6 +26,8 @@ export interface HealthCheckResult {
   ok: boolean;
   latency_ms: number;
   error?: string;
+  /** bot_check only: true when Turnstile is fully configured (prism#280). */
+  configured?: boolean;
 }
 
 export async function handleHealthDeep(env: Env): Promise<Response> {
@@ -95,6 +98,17 @@ export async function handleHealthDeep(env: Env): Promise<Response> {
       // Public demo: users supply gateway slug + token via /api/prefs.
       checks.ai_config = { ok: true, latency_ms: Date.now() - t0 };
     }
+  }
+
+  // Signup bot check (prism#280). Unset is fine (self-host); exactly one of the
+  // two settings is a misconfiguration and reads red, so a misspelled secret
+  // name cannot hide.
+  {
+    const mode = botCheckMode(env);
+    checks.bot_check =
+      mode === "misconfigured"
+        ? { ok: false, latency_ms: 0, configured: false, error: "set both TURNSTILE_SECRET_KEY and TURNSTILE_SITE_KEY, or neither" }
+        : { ok: true, latency_ms: 0, configured: mode === "on" };
   }
 
   const allOk = Object.values(checks).every((c) => c.ok);

@@ -145,17 +145,26 @@ export const CSP_HEADER_REPORT_ONLY = "content-security-policy-report-only";
  * arriving is the inversion this whole exercise exists to prevent; tests assert
  * each of those absences by name so a future grant has to be deliberate.
  */
-export function buildCspPolicy(reportPath = "/api/csp-report"): string {
+export function buildCspPolicy(
+  reportPath = "/api/csp-report",
+  opts: { turnstile?: boolean } = {},
+): string {
+  // GRANTED (prism#280), and only while the signup bot check is configured: the
+  // Turnstile widget script, its challenge iframe, and its verification
+  // requests, all from the one Cloudflare origin. A deployment without
+  // Turnstile gets the unchanged policy.
+  const ts = opts.turnstile ? " https://challenges.cloudflare.com" : "";
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${ts}`,
     "style-src 'self'",
     // GRANTED: local file previews, never uploaded. Observed `img-src | data`.
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${ts}`,
     // GRANTED: TTS playback of a same-origin response. Observed `media-src | blob`.
     "media-src 'self' blob:",
+    ...(opts.turnstile ? ["frame-src https://challenges.cloudflare.com"] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
