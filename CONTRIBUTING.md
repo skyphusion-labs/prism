@@ -63,6 +63,16 @@ For bug reports: include the model you were using, the operation that failed, an
 7. Keep the no-em-dash style. Source files in this repo do not use em-dashes (U+2014) or en-dashes (U+2013). Use commas, semicolons, or parentheses.
 8. Open the PR with a description of what changed and why. If you regression-tested anything in a deployed environment, mention what.
 
+### Merging
+
+- `main` merges through a GitHub merge queue (squash). When your PR is approved and green,
+  use "Merge when ready" (add it to the queue).
+- Do not rebase or update an approved PR just to bring it up to date. The queue tests it on
+  the latest `main`.
+- The required checks (`ci` and `coverage`) run twice: on the PR, and on the queue's merge
+  group. If a merge group fails, it leaves the queue and `main` does not change.
+- An approval is required at the PR's head. A push after approval needs a new approval.
+
 ## Code style
 
 - TypeScript with strict mode on, no emit (Workers build uses esbuild).
