@@ -20,9 +20,12 @@ name: dco
 # cannot set).
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: dco-${{ github.ref }}
@@ -39,6 +42,7 @@ jobs:
           persist-credentials: false
 
       - name: Every PR commit is signed off by its author
+        if: github.event_name == 'pull_request'
         env:
           # The account that opened the PR; set by GitHub, not by the contributor.
           PR_ACTOR: ${{ github.event.pull_request.user.login }}
@@ -92,6 +96,69 @@ jobs:
               echo "The Signed-off-by email must match the commit author email. See CONTRIBUTING.md."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "DCO: $bad of $checked commit(s) not signed off; see the job summary for the fix."
+            exit 1
+          fi
+          echo "DCO: all $checked commit(s) signed off."
+
+      # merge_group (fc#2903): a merge group has no pull_request payload and its commit is a
+      # GitHub-authored squash, so the same check is run over the PR's own commits, read from the
+      # API. Only the PR number is taken from the queue ref (matched whole, as
+      # skyphusion-labs/.github approval-at-head-reusable.yml does); the sha in the ref name is
+      # NOT the PR head and is not used. Fail closed: a bad ref, an unreadable PR, a PR that is not
+      # open, 250 or more commits (the API cap), or no non-merge commit is a red `dco`, never a pass.
+      # Read-only token. The job is never skipped on this event, only this step is selected.
+      - name: Every commit of the queued PR is signed off by its author
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::dco refused: $1 ($2)"; exit 1; }
+          re='^(refs/heads/)?gh-readonly-queue/main/pr-([1-9][0-9]{0,8})-[0-9a-f]{40}$'
+          [[ "$HEAD_REF" =~ $re ]] || refuse E_REF "the merge group ref is not a queue ref for main"
+          pr="${BASH_REMATCH[2]}"
+          pull="$(gh api "repos/$REPO/pulls/$pr" --jq '.state + " " + .user.login')" \
+            || refuse E_API "the pull request could not be read"
+          state="${pull%% *}"
+          actor="${pull#* }"
+          [ "$state" = "open" ] || refuse E_PR_STATE "PR $pr is not open"
+          case "$actor" in
+            'dependabot[bot]')
+              echo "dco: PR $pr opened by $actor (GitHub App account). Exempt."
+              exit 0 ;;
+          esac
+          rows="$(gh api "repos/$REPO/pulls/$pr/commits" --paginate \
+            --jq '.[] | ({sha: .sha, merge: ((.parents | length) > 1), email: .commit.author.email, msg: .commit.message} | tojson | @base64)')" \
+            || refuse E_API "the pull request commits could not be read"
+          total=0
+          bad=0
+          checked=0
+          while IFS= read -r row; do
+            [ -n "$row" ] || continue
+            total=$((total + 1))
+            item="$(printf '%s' "$row" | base64 -d)"
+            [ "$(printf '%s' "$item" | jq -r .merge)" = "false" ] || continue
+            sha="$(printf '%s' "$item" | jq -r '.sha[0:7]')"
+            author_email="$(printf '%s' "$item" | jq -r .email | tr '[:upper:]' '[:lower:]')"
+            signoffs="$(printf '%s' "$item" | jq -r .msg | git interpret-trailers --parse \
+              | { grep -i '^signed-off-by:' || true; } | tr '[:upper:]' '[:lower:]')"
+            checked=$((checked + 1))
+            if printf '%s\n' "$signoffs" | grep -qF "<$author_email>"; then
+              echo "ok: $sha"
+            elif [ -n "$(printf '%s' "$signoffs" | tr -d '[:space:]')" ]; then
+              echo "::error::$sha: Signed-off-by email does not match author email <$author_email>"
+              bad=$((bad + 1))
+            else
+              echo "::error::$sha: missing Signed-off-by (author <$author_email>)"
+              bad=$((bad + 1))
+            fi
+          done <<< "$rows"
+          [ "$total" -lt 250 ] || refuse E_CAP "250 or more commits; the API list is capped, so this check cannot see them all"
+          [ "$checked" -gt 0 ] || refuse E_EMPTY "no non-merge commits in PR $pr; a check that inspected nothing has not passed"
+          if [ "$bad" -ne 0 ]; then
+            echo "DCO: $bad of $checked commit(s) not signed off. Sign off the PR commits (git rebase --signoff) and re-queue."
             exit 1
           fi
           echo "DCO: all $checked commit(s) signed off."
